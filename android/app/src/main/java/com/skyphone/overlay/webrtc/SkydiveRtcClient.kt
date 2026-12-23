@@ -54,6 +54,7 @@ sealed interface RtcEvent {
     data object ChannelOpen : RtcEvent
     data class SessionCreated(val raw: JSONObject, val atMs: Long) : RtcEvent
     data class InputAccepted(val raw: JSONObject) : RtcEvent
+    data class DisplayUpdate(val raw: JSONObject) : RtcEvent
     data class CommandBatch(
         val batchSeq: Long?,
         val updates: List<RemoteCommandUpdate>,
@@ -287,6 +288,7 @@ class SkydiveRtcClient(
         creds: Credentials,
         proxyUrl: String?,
         model: String = SkydiveApi.DEFAULT_MODEL,
+        showReplies: Boolean = false,
     ) {
         disconnectPeerOnly()
         connectStartMs = SystemClock.elapsedRealtime()
@@ -421,7 +423,7 @@ class SkydiveRtcClient(
 
         val hs = withContext(Dispatchers.IO) {
             val client = SkydiveApi.buildClient(proxyUrl)
-            SkydiveApi.createSession(client, creds, localSdp, model = model)
+            SkydiveApi.createSession(client, creds, localSdp, model = model, showReplies = showReplies)
         }
         sessionId = hs.sessionId
         OverlayLog.i(
@@ -463,6 +465,7 @@ class SkydiveRtcClient(
                 onEvent(RtcEvent.SessionCreated(json, now))
             }
             "input.accepted" -> onEvent(RtcEvent.InputAccepted(json))
+            "computer.label.updated", "annotations.clear" -> onEvent(RtcEvent.DisplayUpdate(json))
             "computer.commands" -> {
                 val batchSeq = if (json.has("batch_seq")) json.optLong("batch_seq") else null
                 val arr = json.optJSONArray("updates") ?: JSONArray()

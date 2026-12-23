@@ -15,6 +15,8 @@ import android.provider.Settings
 import android.view.*
 import android.view.ViewGroup.LayoutParams.*
 import android.widget.*
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import com.skyphone.overlay.input.ROOT_MODE
 import com.skyphone.overlay.input.RootInputConnection
 import com.skyphone.overlay.input.RootInputException
@@ -35,6 +37,7 @@ class MainActivity : Activity() {
         private const val MIC = 204
         private const val CAPTURE = 201
         private const val NOTIFY = 203
+        private const val OVERLAY = 205
     }
 
     val prefs by lazy { getSharedPreferences("skyphone_prefs", MODE_PRIVATE) }
@@ -99,6 +102,7 @@ class MainActivity : Activity() {
         scope.launch {
             OverlayService.changes.collect {
                 if (resumed && page == Page.HOME && rendered != step()) show(Page.HOME)
+                if (resumed && page == Page.SETTINGS && !it.active) show(Page.SETTINGS)
             }
         }
     }
@@ -186,6 +190,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        if (status.active) OverlayService.instance?.refreshOverlay()
         signIn.onResult = { success ->
             if (success) {
                 if (status.active) OverlayService.instance?.stopSession("account_login")
@@ -356,6 +361,7 @@ class MainActivity : Activity() {
             put(heading, if (wide) 14 else 28)
             val detail = when {
                 current == Step.CONNECTING -> "连接完成后再说话"
+                status.active && OverlayService.instance?.overlayVisible == true -> "正在共享屏幕 · 可从悬浮窗停止"
                 status.active && !OverlayService.notificationsVisible(context) -> "通知已关闭，请回到这里停止共享"
                 status.active -> "正在共享屏幕 · 可从通知停止"
                 current == Step.MIC -> "仅在会话期间使用，可随时静音"
@@ -549,6 +555,8 @@ class MainActivity : Activity() {
                     prefs.edit().putBoolean("asked_notify", true).apply()
                     prompt(Step.READY)
                     requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFY)
+                } else if (!prefs.getBoolean("asked_overlay", false) && !Settings.canDrawOverlays(this)) {
+                    askOverlayPermission()
                 } else capture()
             }
         }
@@ -567,6 +575,36 @@ class MainActivity : Activity() {
     }
 
     fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
+    private fun askOverlayPermission() {
+        prompt(Step.READY)
+        AlertDialog.Builder(this)
+            .setTitle("开启会话悬浮窗？")
+            .setMessage("切换应用后也能看到 Skydive 的文字回复、会话时长，并随时停止。共享整个屏幕时，悬浮窗也会出现在共享画面里。\n\n请在系统设置中选择 Skyphone，允许显示在其他应用上层。")
+            .setPositiveButton("去设置") { _, _ ->
+                prefs.edit { putBoolean("asked_overlay", true) }
+                openOverlaySettings()
+            }
+            .setNegativeButton("暂不开启") { _, _ ->
+                prefs.edit { putBoolean("asked_overlay", true) }
+                endPrompt()
+                capture()
+            }
+            .setOnCancelListener { endPrompt() }
+            .show()
+    }
+
+    @Suppress("DEPRECATION")
+    fun openOverlaySettings() {
+        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri())
+        runCatching { startActivityForResult(intent, OVERLAY) }.onFailure {
+            toast("请在系统设置中开启 Skyphone 悬浮窗权限")
+            if (waiting == Step.READY) {
+                endPrompt()
+                capture()
+            }
+        }
+    }
 
     private fun capture() {
         if (capturing || status.active) return
@@ -600,6 +638,11 @@ class MainActivity : Activity() {
     @Deprecated("Activity result API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == OVERLAY && waiting == Step.READY) {
+            endPrompt()
+            if (!Settings.canDrawOverlays(this)) toast("悬浮窗未开启，可稍后在设置中开启")
+            resumingVoice = true
+        }
         if (requestCode == CAPTURE && capturing) {
             endPrompt()
             capturing = false

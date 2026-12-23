@@ -12,6 +12,8 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.SeekBar
+import androidx.core.content.edit
 import com.skyphone.overlay.MainActivity
 import com.skyphone.overlay.OverlayLog
 import com.skyphone.overlay.Page
@@ -38,6 +40,35 @@ private fun LinearLayout.row(title: String, value: String = "", open: () -> Unit
         })
         put(View(this).apply { setBackgroundColor(edge) }, h = 1)
     }
+}
+
+private fun MainActivity.replyTransparency() = stack().apply {
+    val initial = prefs.getInt(SessionOverlay.REPLY_TRANSPARENCY, 0)
+    val value = label("$initial%", 15, muted)
+    put(stack(false).apply {
+        put(label("回复区透明度", 17).apply { gravity = Gravity.START }, w = 0, weight = 1f)
+        put(value, w = WRAP_CONTENT)
+    }, 16)
+    put(SeekBar(context).apply {
+        contentDescription = "悬浮窗回复区透明度"
+        stateDescription = value.text
+        val step = 5
+        max = SessionOverlay.MAX_TRANSPARENCY / step
+        progress = initial / step
+        setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val percent = progress * step
+                value.text = "$percent%"
+                bar.stateDescription = value.text
+                prefs.edit { putInt(SessionOverlay.REPLY_TRANSPARENCY, percent) }
+                OverlayService.instance?.setReplyTransparency(percent)
+            }
+            override fun onStartTrackingTouch(bar: SeekBar) = Unit
+            override fun onStopTrackingTouch(bar: SeekBar) = Unit
+        })
+    }, h = dp(48))
+    put(View(context).apply { setBackgroundColor(edge) }, h = 1)
 }
 
 private fun LinearLayout.field(title: String, placeholder: String, initial: String = ""): EditText {
@@ -101,8 +132,12 @@ fun MainActivity.settingsPage(page: Page) = stack().apply {
                     show(page)
                 }
             }
+            put(replyTransparency())
             row("重看新手引导") { startGuide() }
             section("系统权限")
+            row("会话悬浮窗", if (Settings.canDrawOverlays(context)) "已允许" else "未允许") {
+                openOverlaySettings()
+            }
             row("麦克风", if (hasMic()) "已允许" else "未允许") {
                 open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }

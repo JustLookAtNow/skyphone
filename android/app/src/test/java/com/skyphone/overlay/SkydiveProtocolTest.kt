@@ -67,6 +67,17 @@ class SkydiveProtocolTest {
     }
 
     @Test
+    fun onlySessionsWithAReplyWindowRequestTextInk() {
+        fun session(visible: Boolean) = SkydiveApi.buildHandshakeBody("offer", showReplies = visible)
+            .getJSONObject("session")
+        assertEquals(SkydiveApi.ANDROID_SESSION_CONTEXT, session(false).getString("context"))
+        val withOverlay = session(true)
+        assertTrue(withOverlay.getString("context").contains("computer.ink with tool text1"))
+        val tools = withOverlay.getJSONObject("computer").getJSONObject("drawing").getJSONArray("supported")
+        assertEquals(listOf("ink", "annotations.clear"), tools.toList())
+    }
+
+    @Test
     fun sessionCloseAndCommandResultsMatchWireSchema() {
         val close = SkydiveRtcClient.buildSessionClose("evt-close")
         assertEquals("session.close", close.getString("type"))

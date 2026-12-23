@@ -234,6 +234,33 @@ class CommandExecutorTest {
     }
 
     @Test
+    fun touchGuardUsesTheActualStartOfEachGesture() = runBlocking {
+        val gestures = listOf(
+            update("hold", """{"type":"computer.long_press","x":240,"y":510,"ms":800}"""),
+            update("scroll", """{"type":"computer.scroll","x":240,"y":510,"dy":100}"""),
+            update("fling", """{"type":"computer.fling","x":240,"y":510,"dy":-200}"""),
+            update("pinch", """{"type":"computer.pinch","x":240,"y":510,"span":120}"""),
+        )
+        // Pinch starts at (360,1530) and (1080,1530), not at the cursor (720,1530).
+        val cases = listOf(
+            null to listOf("tap(720,1530,800)", "swipe(11,220)", "swipe(9,160)", "pinch"),
+            ScreenBounds(700, 1500, 760, 1560) to listOf("pinch"),
+            ScreenBounds(340, 1500, 380, 1560) to emptyList(),
+            ScreenBounds(1060, 1500, 1100, 1560) to emptyList(),
+        )
+        for ((bounds, expectedCalls) in cases) {
+            val backend = FakeBackend()
+            val ex = newExecutor(backendProvider = { backend }, overlayBounds = bounds)
+            val updates = if (expectedCalls.isEmpty()) gestures.takeLast(1) else gestures
+            val batch = ex.executeBatch(updates, 0L)
+            assertTrue(batch.results.all { it.getString("status") == "succeeded" })
+            assertEquals(expectedCalls, backend.calls)
+            assertEquals(expectedCalls.size, batch.physicalActions)
+            assertEquals((updates.size - expectedCalls.size).toLong(), ex.overlayClicksIgnored.get())
+        }
+    }
+
+    @Test
     fun closedGateRejectsImmediatelyWithoutWaitingOrReplayingAfterRecovery() = runBlocking {
         val backend = FakeBackend()
         var gateOpen = false

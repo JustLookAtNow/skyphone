@@ -34,6 +34,13 @@ object SkydiveApi {
             "- Ignore the status bar, navigation bar, and any floating overlay bubble; never tap the bubble.\n" +
             "- Use computer.hangup only when the user asks to end the session."
 
+    private const val REPLY_CONTEXT =
+        "\n- The floating Skyphone timer and Stop button are session controls. Never interact with them.\n" +
+            "- Show answers and brief task results in the user's language using computer.ink with tool text1, " +
+            "a text field and one point. Skyphone displays the text in the floating window. " +
+            "Clear previous answers with annotations.clear before a new reply. " +
+            "Only text is supported. Reserve computer.text for input the user wants typed into an app."
+
     fun resolveModel(speedTier: String?, modelOverride: String? = null): String {
         val overrideSlug = modelOverride?.trim().orEmpty()
         if (overrideSlug.isNotEmpty()) return overrideSlug
@@ -79,12 +86,15 @@ object SkydiveApi {
         offerSdp: String,
         model: String = DEFAULT_MODEL,
         reasoningEffort: String = "low",
+        showReplies: Boolean = false,
     ): JSONObject {
+        val drawing = JSONArray()
+        if (showReplies) drawing.put("ink").put("annotations.clear")
         val computer = JSONObject()
             .put("platform", "macos")
             .put("reasoning_effort", reasoningEffort)
             .put("command_extensions", JSONArray().put("hangup"))
-            .put("drawing", JSONObject().put("supported", JSONArray()))
+            .put("drawing", JSONObject().put("supported", drawing))
             .put("previews", JSONArray())
             .put(
                 "timing",
@@ -102,7 +112,7 @@ object SkydiveApi {
         val session = JSONObject()
             .put("type", "skydive")
             .put("model", model)
-            .put("context", ANDROID_SESSION_CONTEXT)
+            .put("context", if (showReplies) ANDROID_SESSION_CONTEXT + REPLY_CONTEXT else ANDROID_SESSION_CONTEXT)
             .put("computer", computer)
         val transport = JSONObject()
             .put("type", "webrtc")
@@ -118,8 +128,9 @@ object SkydiveApi {
         offerSdp: String,
         model: String = DEFAULT_MODEL,
         reasoningEffort: String = "low",
+        showReplies: Boolean = false,
     ): HandshakeResult {
-        val body = buildHandshakeBody(offerSdp, model, reasoningEffort).toString()
+        val body = buildHandshakeBody(offerSdp, model, reasoningEffort, showReplies).toString()
         val req = Request.Builder()
             .url(DEFAULT_SD_URL)
             .header("Authorization", "Bearer ${creds.accessToken}")

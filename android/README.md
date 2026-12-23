@@ -18,13 +18,16 @@ cd android
 
 ## 使用
 
-- 首次打开请阅读语音与屏幕共享说明，连接账号，再按首页提示开启麦克风并选择操作方式。默认使用无障碍服务，已 Root 的手机也可以选择「使用 Root」。无需悬浮窗权限。设备已就绪时，从图标打开会请求系统屏幕共享，确认后等到「可以说话了」再开口。Android 每次会话都需要重新同意共享。
+- 首次打开请阅读语音与屏幕共享说明，连接账号，再按首页提示开启麦克风并选择操作方式。默认使用无障碍服务，已 Root 的手机也可以选择「使用 Root」。设备已就绪时，从图标打开会请求系统屏幕共享，确认后等到「可以说话了」再开口。Android 每次会话都需要重新同意共享。
+- 首次开始会话时可选择「去设置」，在系统悬浮窗列表中允许 Skyphone 显示在其他应用上层。选择「暂不开启」仍可使用语音，之后可从「设置 → 系统权限 → 会话悬浮窗」管理。建议在开始会话前授权，文字回复能力在连接时协商。
+- 悬浮窗从确认屏幕共享后开始计时。拖动计时区域可移动窗口，点击可收起或展开 Skydive 的文字回复，长回复可上下滑动。点击「停止」同时结束语音与屏幕共享。共享整个屏幕时悬浮窗也会入画，挡住目标时可将它移开。
+- 「设置 → 使用偏好 → 回复区透明度」可调整回复文字和底色的透明度（默认 0%，最高 70%），立即生效并自动保存。计时和停止按钮始终不透明。
 - 无需电脑即可直接登录：点击「使用 ChatGPT 登录」后，App 启动一个 5 分钟自动停止的 `specialUse` 前台服务在本机 `127.0.0.1:1455` 监听 `/auth/callback`，并用 Chrome Custom Tabs（不可用时回退系统浏览器）打开授权页。授权参数与桌面端 `src/auth.rs` 一致（`client_id=app_EMoamEEZ73f0CkXaXp7hrann`、`redirect_uri=http://localhost:1455/auth/callback`、`scope="openid profile email offline_access"`、PKCE S256）。浏览器回调经 `state` 校验后先关闭回环监听，再兑换令牌并返回 App，换取的 `access_token` 与 `chatgpt_account_id` 可直接用于 `/realtime/sd` 实时会话。
 - 若 1455 端口被占用，或浏览器/VPN 无法自动回跳，可在账号页手动粘贴完整回调链接（或 `code=...&state=...` 参数）完成登录，解析规则与桌面 `skyphone login --manual` 一致。
 - `access_token`、`refresh_token`、`id_token`、`account_id` 与过期时间使用 AndroidKeyStore AES-GCM 加密保存，不写入日志。会话启动或 Fastest 预检前若令牌临近过期（60 秒余量）会自动用 `refresh_token` 续期（遵循应用内 HTTP 代理设置）；遇到 401 或刷新令牌失效会提示重新登录，不静默重试。已有应用目录内有效 `auth.json` 会话继续兼容。「切换账号」使用 `prompt=select_account`，「退出登录」会结束当前会话并清除凭据与 Keystore 密钥。
 - 说明：Android 登录复用 Codex 公开 OAuth 客户端（`app_EMoamEEZ73f0CkXaXp7hrann`），本项目与 OpenAI 无隶属关系；真实账号登录、回跳与实时会话仍需在真机上实测。详见[登录接入说明](app-links/README.md)。
-- 语音和屏幕会发往所选服务。连续多轮复用同一连接，不显示对话或转写。说话期间本地暂停播放回复，服务端决定是否取消已有回复和动作。静音仅关闭语音上行，屏幕和指令仍可用。
-- 首页或系统通知可以静音、恢复和停止。通知被禁用时请回首页停止。网络短暂中断时，应用会保留屏幕共享和静音状态，等待连接恢复。若连接持续中断，会在三分钟内自动重连，最多尝试六次。新连接可能丢失之前的对话上下文。点击停止可取消重连并结束共享。失去音频焦点、共享终止、无障碍服务被关闭或重连超时后，需要主动重试。
+- 语音和屏幕会发往所选服务。连续多轮复用同一连接。悬浮窗只显示服务端发送的文字回复和状态标签，不转写麦克风输入。说话期间本地暂停播放回复，服务端决定是否取消已有回复和动作。静音仅关闭语音上行，屏幕和指令仍可用。
+- 首页或系统通知可以静音、恢复和停止。通知被禁用时可从悬浮窗或首页停止。网络短暂中断时，应用会保留屏幕共享和静音状态，等待连接恢复。若连接持续中断，会在三分钟内自动重连，最多尝试六次。新连接可能丢失之前的对话上下文。点击停止可取消重连并结束共享。失去音频焦点、共享终止、无障碍服务被关闭或重连超时后，需要主动重试。
 - Android 16 允许提升通知时请求 [Live Updates](https://developer.android.com/develop/ui/views/notifications/live-update)，最终样式由系统决定。其余情况使用普通前台通知。[OPPO 流体云](https://open.oppomobile.com/documentation/page/info?id=12965) 另需泛在服务卡片项目、API 2.0、UPK/OML 模板及相应配置。本项目未接入该厂商服务。
 - Default 使用 `sd-fast`。Fastest 使用 `sd-ultrafast`，仅支持 ChatGPT Pro Max，可能消耗最高约 10 倍额度。切换保存在 `skyphone_prefs.speed_tier`，下次会话使用新档位。
 - 仅 Fastest 在启动前实时检查当前账号（若令牌临近过期会先自动续期，401 会提示重新登录）。旧版记忆档位和更换账号后需要先看提示。未确认资格时可重试或切回 Default，应用不会自行降档。升级后点「重新检查」。资格查询只访问 chatgpt.com，使用账号登录令牌和账号 ID，不发送麦克风或画面。
@@ -71,6 +74,7 @@ adb shell settings put secure accessibility_enabled 1
 - `ui/Brand.kt`、`ui/Guide.kt`、`ui/SettingsPage.kt`：原生粒子标志、本地教学和设置
 - 正式图标：`mipmap-anydpi-v26/ic_launcher.xml` 与 `ic_launcher_round.xml` 使用 `drawable/ic_launcher_background.xml`（全出血浅灰渐变，无白边）、`ic_launcher_foreground.xml`（蓝色双弧倾斜手机，位于 66dp 安全区内）与 `ic_launcher_monochrome.xml`（Android 13+ 主题单色）；`drawable/ic_splash_logo.xml` 用于深浅色启动画面，`drawable/mark.xml` 为 24dp 通知栏小图标
 - `service/OverlayService.kt`：前台服务（`microphone` + `mediaProjection`）、会话生命周期、旋转监听、命令队列
+- `ui/SessionOverlay.kt`、`webrtc/SessionReplies.kt`：会话悬浮窗、计时与停止，显示 `computer.ink` 的 `text1` 回复和 `computer.label` 标签。用于应用内输入的 `computer.text` 不会作为回复展示。
 - `service/SignInService.kt`：浏览器登录期间的短生命周期前台服务（`specialUse`，5 分钟超时自动停止），防止浏览器前台时系统冻结本机回环监听
 - `net/ChatGptOAuth.kt`、`net/LoopbackServer.kt`、`net/SignIn.kt`、`net/TokenStore.kt`、`net/SessionRefresher.kt`、`net/AuthManager.kt`：Codex 公开客户端 PKCE 授权、`127.0.0.1:1455` 回环监听与 302 跳回、手动粘贴解析、AndroidKeyStore AES-GCM 加密存储、代理感知的令牌兑换与自动续期，以及既有 `auth.json` 兼容
 - VoiceAudio.kt 负责音频焦点、耳机路由和释放，TurnMeter.kt 仅用 PCM 能量估计话末与插话，不缓存语音
@@ -78,7 +82,7 @@ adb shell settings put secure accessibility_enabled 1
 - `capture/Geometry.kt`：16 像素对齐、长边 ≤1056 的编码尺寸计算与物理/编码坐标映射
 - `webrtc/SkydiveRtcClient.kt`：SDP offer/answer 握手、H.264 `42e01f` 优先协商、`skydive_v1` DataChannel 协议与 RTC 统计
 - `net/SkydiveApi.kt`：握手报文与速度档位（Default `sd-fast` / Fastest `sd-ultrafast`），首页可切换并持久化到 `SharedPreferences`
-- `input/InputBackend.kt`、`input/SkyAccessibilityService.kt` & `input/CommandExecutor.kt`：点按、右键长按（600ms）、滑动/拖拽、`continueStroke`、多指 pinch 实验、Back/Home/Recents、`inputMethod.commitText` / `ACTION_SET_TEXT` 文字输入，以及无 IME 连接时的 `ACTION_IME_ENTER` 回退；未处理的按键如实回执 `failed` + `code`，`computer.label` / `computer.clear` 等纯展示指令保持 `succeeded` 空操作且不切换执行状态
+- `input/InputBackend.kt`、`input/SkyAccessibilityService.kt` & `input/CommandExecutor.kt`：点按、右键长按（600ms）、滑动/拖拽、`continueStroke`、多指 pinch 实验、Back/Home/Recents、`inputMethod.commitText` / `ACTION_SET_TEXT` 文字输入，以及无 IME 连接时的 `ACTION_IME_ENTER` 回退；未处理的按键如实回执 `failed` + `code`，回复和清除等展示指令回执 `succeeded`，不注入手势或切换执行状态
 - `service/SessionHealthGuard.kt`：区分无障碍短时重绑与真实撤权；短时解绑（设置仍开启）提供 3 秒宽限，宽限期内暂停实体动作、丢弃期间到达的批次并如实回执 `failed: accessibility_not_connected`（不积压重放），重连后复查会话、采屏与旋转有效性；真实撤权、超时、系统静音、用户停止或共享结束立即完整释放且不自动重启
 - `input/RootInputConnection.kt` 负责授权、进程和管道，`input/RootInputBackend.kt` 将手势与按键转换为输入事件。待粘贴文字经私有管道传给 `input/RootClipboard.kt`，不进入命令行或日志。`input/RootInputMain.kt` 在特权进程内调用系统输入服务，Android 13 使用 [InputManager](https://android.googlesource.com/platform/frameworks/base/%2B/refs/heads/main/core/java/android/hardware/input/InputManager.java)，Android 14 及以上使用 [InputManagerGlobal](https://android.googlesource.com/platform/prebuilts/fullsdk/sources/%2B/refs/heads/androidx-datastore-release/android-34/android/hardware/input/InputManagerGlobal.java)。
 - JVM 单测覆盖命令执行、Root 手势与通信、无障碍恢复、登录、会话重连和音视频协议。CI 运行 `./gradlew --no-daemon testDebugUnitTest testReleaseUnitTest lintDebug`。

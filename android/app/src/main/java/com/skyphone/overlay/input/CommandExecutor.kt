@@ -298,11 +298,7 @@ class CommandExecutor internal constructor(
                 updateCursorIfPresent(cmd, geo)
                 val px = geo.toPhysicalX(cursorVx.toFloat())
                 val py = geo.toPhysicalY(cursorVy.toFloat())
-                if (isOnOverlay(px, py)) {
-                    overlayClicksIgnored.incrementAndGet()
-                    OverlayLog.w("Ignored model click on overlay ball at video(${cursorVx.toInt()},${cursorVy.toInt()})")
-                    return Outcome(true, detail = "ignored_overlay")
-                }
+                if (isOnOverlay(px, py)) return ignoredOverlay("ignored_overlay")
                 val button = cmd.optString("button", "left").ifEmpty { "left" }
                 when (button.lowercase()) {
                     "right" -> {
@@ -331,10 +327,7 @@ class CommandExecutor internal constructor(
                 updateCursorIfPresent(cmd, geo)
                 val px = geo.toPhysicalX(cursorVx.toFloat())
                 val py = geo.toPhysicalY(cursorVy.toFloat())
-                if (isOnOverlay(px, py)) {
-                    overlayClicksIgnored.incrementAndGet()
-                    return Outcome(true, detail = "ignored_overlay_drag_start")
-                }
+                if (isOnOverlay(px, py)) return ignoredOverlay("ignored_overlay_drag_start")
                 dragging = true
                 dragPoints.clear()
                 dragPoints.add(px to py)
@@ -369,6 +362,8 @@ class CommandExecutor internal constructor(
                     }
                 }
                 val pts = buildSwipePoints(sx, sy, sx - dxPx, sy - dyPx, geo, 11)
+                val (startX, startY) = pts.first()
+                if (isOnOverlay(startX, startY)) return ignoredOverlay("ignored_overlay_scroll")
                 val ok = service.swipe(pts, 220L)
                 Outcome(ok, if (ok) null else "gesture_cancelled", "scroll dx=${dxPx.toInt()} dy=${dyPx.toInt()}", ok)
             }
@@ -383,6 +378,8 @@ class CommandExecutor internal constructor(
                 val dyPx = (rawDy * geo.physH / geo.videoH).toFloat()
                 val dur = cmd.optLong("duration_ms", 160L).coerceIn(80L, 500L)
                 val pts = buildSwipePoints(sx, sy, sx - dxPx, sy - dyPx, geo, 9)
+                val (startX, startY) = pts.first()
+                if (isOnOverlay(startX, startY)) return ignoredOverlay("ignored_overlay_fling")
                 val ok = service.swipe(pts, dur)
                 Outcome(ok, if (ok) null else "gesture_cancelled", "fling ${dur}ms", ok)
             }
@@ -460,6 +457,7 @@ class CommandExecutor internal constructor(
                 updateCursorIfPresent(cmd, geo)
                 val px = geo.toPhysicalX(cursorVx.toFloat())
                 val py = geo.toPhysicalY(cursorVy.toFloat())
+                if (isOnOverlay(px, py)) return ignoredOverlay("ignored_overlay_long_press")
                 val dur = cmd.optLong("ms", 650L).coerceIn(100L, 10_000L)
                 val ok = service.tap(px, py, dur)
                 Outcome(ok, if (ok) null else "gesture_cancelled", "long_press ${dur}ms", ok)
@@ -471,7 +469,11 @@ class CommandExecutor internal constructor(
                 val cy = geo.toPhysicalY(cursorVy.toFloat())
                 val baseSpan = cmd.optDouble("span", geo.videoW * 0.25).toFloat() * geo.physW / geo.videoW
                 val factor = cmd.optDouble("scale", 1.6).coerceIn(0.2, 4.0).toFloat()
-                val ok = service.pinch(cx, cy, baseSpan.coerceAtLeast(32f), baseSpan * factor)
+                val startHalfSpan = baseSpan.coerceAtLeast(32f)
+                if (isOnOverlay(cx - startHalfSpan, cy) || isOnOverlay(cx + startHalfSpan, cy)) {
+                    return ignoredOverlay("ignored_overlay_pinch")
+                }
+                val ok = service.pinch(cx, cy, startHalfSpan, baseSpan * factor)
                 Outcome(ok, if (ok) null else "multi_stroke_failed", "pinch scale=$factor", ok)
             }
 
@@ -543,6 +545,11 @@ class CommandExecutor internal constructor(
 
     private fun isOnOverlay(px: Float, py: Float): Boolean =
         overlayBoundsProvider()?.contains(px, py) == true
+
+    private fun ignoredOverlay(detail: String): Outcome {
+        overlayClicksIgnored.incrementAndGet()
+        return Outcome(true, detail = detail)
+    }
 
     private fun buildSwipePoints(
         x0: Float,
