@@ -1,7 +1,7 @@
 # Skyphone Android
 
 手机独立运行。麦克风与远端回复使用原生 WebRTC 音轨，服务端是否下发语音取决于会话能力。控制流程为
-`MediaProjection` 本机采屏 → `org.webrtc` H.264 推流至 ChatGPT Skydive (`/realtime/sd`) → `skydive_v1` DataChannel 接收 `computer.*` 动作 → 本机 `AccessibilityService` 注入触控与文字 → 回传 `computer.command.results`。
+`MediaProjection` 本机采屏 → `org.webrtc` H.264 推流至 ChatGPT Skydive (`/realtime/sd`) → `skydive_v1` DataChannel 接收 `computer.*` 动作 → 通过无障碍服务或 Root 执行触控与输入 → 回传 `computer.command.results`。
 
 ## 构建要求
 
@@ -18,7 +18,7 @@ cd android
 
 ## 使用
 
-- 首次打开请阅读语音与屏幕共享说明，连接账号，再按首页提示开启麦克风和无障碍服务。无需悬浮窗权限。设备已就绪时，从图标打开会请求系统屏幕共享，确认后等到「可以说话了」再开口。Android 每次会话都需要重新同意共享。
+- 首次打开请阅读语音与屏幕共享说明，连接账号，再按首页提示开启麦克风并选择操作方式。默认使用无障碍服务，已 Root 的手机也可以选择「使用 Root」。无需悬浮窗权限。设备已就绪时，从图标打开会请求系统屏幕共享，确认后等到「可以说话了」再开口。Android 每次会话都需要重新同意共享。
 - 无需电脑即可直接登录：点击「使用 ChatGPT 登录」后，App 启动一个 5 分钟自动停止的 `specialUse` 前台服务在本机 `127.0.0.1:1455` 监听 `/auth/callback`，并用 Chrome Custom Tabs（不可用时回退系统浏览器）打开授权页。授权参数与桌面端 `src/auth.rs` 一致（`client_id=app_EMoamEEZ73f0CkXaXp7hrann`、`redirect_uri=http://localhost:1455/auth/callback`、`scope="openid profile email offline_access"`、PKCE S256）。浏览器回调经 `state` 校验后先关闭回环监听，再兑换令牌并返回 App，换取的 `access_token` 与 `chatgpt_account_id` 可直接用于 `/realtime/sd` 实时会话。
 - 若 1455 端口被占用，或浏览器/VPN 无法自动回跳，可在账号页手动粘贴完整回调链接（或 `code=...&state=...` 参数）完成登录，解析规则与桌面 `skyphone login --manual` 一致。
 - `access_token`、`refresh_token`、`id_token`、`account_id` 与过期时间使用 AndroidKeyStore AES-GCM 加密保存，不写入日志。会话启动或 Fastest 预检前若令牌临近过期（60 秒余量）会自动用 `refresh_token` 续期（遵循应用内 HTTP 代理设置）；遇到 401 或刷新令牌失效会提示重新登录，不静默重试。已有应用目录内有效 `auth.json` 会话继续兼容。「切换账号」使用 `prompt=select_account`，「退出登录」会结束当前会话并清除凭据与 Keystore 密钥。
@@ -31,6 +31,16 @@ cd android
 - 套餐判断依据为 OpenAI Codex 的 [usage 枚举](https://github.com/openai/codex/blob/main/codex-rs/codex-backend-openapi-models/src/models/rate_limit_status_payload.rs) 与 [账号清单结构](https://github.com/openai/codex/blob/main/codex-rs/backend-client/src/types.rs)。仅接受匹配账号的服务端 `plan_type=promax`。普通 `pro`、`prolite`、昵称和本地凭据中的套餐字段都不放行。接口缺少账号标识或套餐字段时再查账号清单，仍无法匹配则明确提示。资格交接仅在内存中保留 90 秒且只能用一次。最终模型可用性由服务端决定。
 - 「设置 → 网络」仅提供可选 HTTP 代理，留空或清除后使用系统网络。「设置 → 诊断与测试」包含中文输入、防截屏和日志。会话不会自动保存画面，手动保存前请确认没有敏感内容。
 
+## Root 模式
+
+1. 在「设置 → Root 模式」点「验证并开启」，通过手机的 Root 管理器授予 Skyphone 权限。验证通过后，无需开启无障碍服务。切换操作方式前请先停止会话。
+2. 在「设置 → 诊断与测试」中测试长按、滑动和双指缩放，输入框会接收手势并反馈结果。也可以测试点按并输入「你好，Skyphone」。这两项测试均无需登录或共享屏幕。中文等虚拟键盘无法键入的文字会替换系统剪贴板内容。
+3. 启动语音控制时仍需登录 Skyphone、允许麦克风并确认系统共享。应用复用自己保存的登录状态，Root 模式不读取其他应用的凭据。
+
+每次会话通过 `su` 启动一个输入进程，复用到会话结束。支持点击、长按、多点路径拖拽、滚动、快速滑动、双指缩放、系统导航和编辑快捷键。授权失败或输入进程断开时会中断会话，需检查授权或手动关闭 Root 模式。不同系统对输入注入的支持可能有差异，可先通过诊断页验证。
+
+在其他应用中输入中文时，特权进程负责写入剪贴板并核对本次写入的唯一标记。校验只读取剪贴板描述，不读取原有文字。写入被拒绝、无法核对标记或内容超过单次 256 KiB 的 UTF-8 传输上限时，本次输入会返回失败，不发送粘贴键。无需更改 Skyphone 普通应用进程的后台剪贴板权限。
+
 ## 开发调试
 
 运行时不需要 ADB；ADB 仅用于安装、一次性授权与查看 logcat。
@@ -39,7 +49,7 @@ cd android
 PKG=com.skyphone.overlay.debug
 adb install app/build/outputs/apk/debug/app-debug.apk
 adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
-# Android 13+ 侧载应用默认开启“受限制的设置”，需允许后才能打开无障碍：
+# 以下仅用于无障碍模式，Root 模式跳过
 adb shell appops set $PKG ACCESS_RESTRICTED_SETTINGS allow
 adb shell settings put secure enabled_accessibility_services \
   $PKG/com.skyphone.overlay.input.SkyAccessibilityService
@@ -70,7 +80,8 @@ adb shell settings put secure accessibility_enabled 1
 - `net/SkydiveApi.kt`：握手报文与速度档位（Default `sd-fast` / Fastest `sd-ultrafast`），首页可切换并持久化到 `SharedPreferences`
 - `input/InputBackend.kt`、`input/SkyAccessibilityService.kt` & `input/CommandExecutor.kt`：点按、右键长按（600ms）、滑动/拖拽、`continueStroke`、多指 pinch 实验、Back/Home/Recents、`inputMethod.commitText` / `ACTION_SET_TEXT` 文字输入，以及无 IME 连接时的 `ACTION_IME_ENTER` 回退；未处理的按键如实回执 `failed` + `code`，`computer.label` / `computer.clear` 等纯展示指令保持 `succeeded` 空操作且不切换执行状态
 - `service/SessionHealthGuard.kt`：区分无障碍短时重绑与真实撤权；短时解绑（设置仍开启）提供 3 秒宽限，宽限期内暂停实体动作、丢弃期间到达的批次并如实回执 `failed: accessibility_not_connected`（不积压重放），重连后复查会话、采屏与旋转有效性；真实撤权、超时、系统静音、用户停止或共享结束立即完整释放且不自动重启
-- JVM 单测：`GeometryTest`、`SkydiveProtocolTest`、`HomeStateTest`、`CommandExecutorTest`、`EnterFallbackTest`、`FrameThrottleTest`、`LoginTest`、`OAuthFlowTest`、`LoopbackServerTest`、`TurnMeterTest`、`FastestAccessTest`、`SessionHealthGuardTest`、`AppLauncherTest`、`ReconnectPolicyTest`（共 85 项；CI 运行 `./gradlew --no-daemon testDebugUnitTest testReleaseUnitTest lintDebug`）
+- `input/RootInputConnection.kt` 负责授权、进程和管道，`input/RootInputBackend.kt` 将手势与按键转换为输入事件。待粘贴文字经私有管道传给 `input/RootClipboard.kt`，不进入命令行或日志。`input/RootInputMain.kt` 在特权进程内调用系统输入服务，Android 13 使用 [InputManager](https://android.googlesource.com/platform/frameworks/base/%2B/refs/heads/main/core/java/android/hardware/input/InputManager.java)，Android 14 及以上使用 [InputManagerGlobal](https://android.googlesource.com/platform/prebuilts/fullsdk/sources/%2B/refs/heads/androidx-datastore-release/android-34/android/hardware/input/InputManagerGlobal.java)。
+- JVM 单测覆盖命令执行、Root 手势与通信、无障碍恢复、登录、会话重连和音视频协议。CI 运行 `./gradlew --no-daemon testDebugUnitTest testReleaseUnitTest lintDebug`。
 
 ## 语音验证
 

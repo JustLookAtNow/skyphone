@@ -43,15 +43,15 @@ class CommandExecutorTest {
             return true
         }
 
-        override fun globalBack(): Boolean { calls.add("back"); return globalResult }
-        override fun globalHome(): Boolean { calls.add("home"); return globalResult }
-        override fun globalRecents(): Boolean { calls.add("recents"); return globalResult }
-        override fun globalNotifications(): Boolean { calls.add("notifications"); return globalResult }
-        override fun typeText(text: String): String { calls.add("text(${text.length})"); return textStatus }
-        override fun pressEnter(): String { calls.add("enter"); return enterStatus }
-        override fun backspace(): String { calls.add("backspace"); return backspaceStatus }
-        override fun pressKeyCode(keyCode: Int): Boolean { calls.add("key($keyCode)"); return keyCodeResult }
-        override fun performHotkey(chord: String): String { calls.add("hotkey($chord)"); return hotkeyStatus }
+        override suspend fun globalBack(): Boolean { calls.add("back"); return globalResult }
+        override suspend fun globalHome(): Boolean { calls.add("home"); return globalResult }
+        override suspend fun globalRecents(): Boolean { calls.add("recents"); return globalResult }
+        override suspend fun globalNotifications(): Boolean { calls.add("notifications"); return globalResult }
+        override suspend fun typeText(text: String): String { calls.add("text(${text.length})"); return textStatus }
+        override suspend fun pressEnter(): String { calls.add("enter"); return enterStatus }
+        override suspend fun backspace(): String { calls.add("backspace"); return backspaceStatus }
+        override suspend fun pressKeyCode(keyCode: Int): Boolean { calls.add("key($keyCode)"); return keyCodeResult }
+        override suspend fun performHotkey(chord: String): String { calls.add("hotkey($chord)"); return hotkeyStatus }
     }
 
     private val geo = ScreenGeometry(physW = 1440, physH = 3168, videoW = 480, videoH = 1056, rotation = 0)

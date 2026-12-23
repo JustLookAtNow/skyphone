@@ -152,12 +152,12 @@ class SkyAccessibilityService : AccessibilityService(), InputBackend {
         return ok
     }
 
-    override fun globalBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
-    override fun globalHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
-    override fun globalRecents(): Boolean = performGlobalAction(GLOBAL_ACTION_RECENTS)
-    override fun globalNotifications(): Boolean = performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
+    override suspend fun globalBack(): Boolean = performGlobalAction(GLOBAL_ACTION_BACK)
+    override suspend fun globalHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
+    override suspend fun globalRecents(): Boolean = performGlobalAction(GLOBAL_ACTION_RECENTS)
+    override suspend fun globalNotifications(): Boolean = performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
 
-    override fun typeText(text: String): String {
+    override suspend fun typeText(text: String): String {
         if (text.isEmpty()) return InputStatus.EMPTY
         runCatching {
             val ic = inputMethod?.currentInputConnection
@@ -194,7 +194,7 @@ class SkyAccessibilityService : AccessibilityService(), InputBackend {
         return InputStatus.NO_INPUT_TARGET
     }
 
-    override fun pressEnter(): String {
+    override suspend fun pressEnter(): String {
         val im = runCatching { inputMethod }.getOrNull()
         val ic = runCatching { im?.currentInputConnection }.getOrNull()
         val options = runCatching { im?.currentInputEditorInfo?.imeOptions ?: 0 }.getOrDefault(0)
@@ -214,10 +214,10 @@ class SkyAccessibilityService : AccessibilityService(), InputBackend {
         }
     }
 
-    override fun pressKeyCode(keyCode: Int): Boolean =
+    override suspend fun pressKeyCode(keyCode: Int): Boolean =
         sendImeKey(inputMethod?.currentInputConnection, keyCode)
 
-    override fun backspace(): String {
+    override suspend fun backspace(): String {
         val ic = inputMethod?.currentInputConnection
         if (ic != null) {
             if (runCatching { ic.deleteSurroundingText(1, 0); true }.getOrDefault(false)) {
@@ -233,7 +233,7 @@ class SkyAccessibilityService : AccessibilityService(), InputBackend {
         } ?: if (ic != null) InputStatus.UNHANDLED else InputStatus.NO_INPUT_TARGET
     }
 
-    override fun performHotkey(chord: String): String {
+    override suspend fun performHotkey(chord: String): String {
         val ic = runCatching { inputMethod?.currentInputConnection }.getOrNull()
         val root = rootInActiveWindow
         val target = root?.let(::resolveKeyTarget)

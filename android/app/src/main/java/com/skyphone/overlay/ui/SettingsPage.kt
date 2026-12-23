@@ -89,6 +89,11 @@ fun MainActivity.settingsPage(page: Page) = stack().apply {
                 show(Page.HOME)
                 if (!OverlayService.status.active) beginVoice()
             }
+            row("Root 模式", when {
+                checkingRoot -> "验证中…"
+                rootMode -> "已开启"
+                else -> "已关闭"
+            }) { toggleRootMode() }
             if (Build.VERSION.SDK_INT >= 34) {
                 val single = prefs.getBoolean("single_app", false)
                 row("共享范围", if (single) "每次询问" else "整个屏幕") {
@@ -101,7 +106,11 @@ fun MainActivity.settingsPage(page: Page) = stack().apply {
             row("麦克风", if (hasMic()) "已允许" else "未允许") {
                 open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }
-            row("无障碍服务", if (SkyAccessibilityService.instance != null) "已连接" else "未连接") {
+            row("无障碍服务", when {
+                SkyAccessibilityService.instance != null -> "已连接"
+                rootMode -> "无需开启"
+                else -> "未连接"
+            }) {
                 open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
             }
             row("通知", if (OverlayService.notificationsVisible(context)) "已开启" else "已关闭") {
@@ -210,16 +219,11 @@ fun MainActivity.settingsPage(page: Page) = stack().apply {
             section("屏幕共享")
             row("保存当前画面") { confirmSnapshot() }
             row("防截屏测试") { open(Intent(context, SecureTestActivity::class.java)) }
-            section("无障碍")
+            section(if (rootMode) "Root 输入" else "无障碍")
             val input = field("中文输入测试", "测试文字会出现在这里")
             input.inputType = InputType.TYPE_CLASS_TEXT
-            row("输入「你好，Skyphone」") {
-                input.requestFocus()
-                input.postDelayed({
-                    val svc = SkyAccessibilityService.instance
-                    if (svc == null) toast("请先开启无障碍服务") else svc.typeText("你好，Skyphone")
-                }, 250)
-            }
+            if (rootMode) row("测试长按、滑动和双指缩放") { testInput(input, gestures = true) }
+            row(if (rootMode) "点按并输入「你好，Skyphone」" else "输入「你好，Skyphone」") { testInput(input) }
             row("最近日志") { show(Page.LOG) }
         }
         Page.LOG -> put(label(OverlayLog.snapshot().takeLast(40).reversed().joinToString("\n\n")

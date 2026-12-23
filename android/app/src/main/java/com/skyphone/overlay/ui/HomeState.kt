@@ -16,7 +16,7 @@ enum class Step(val title: String, val action: String) {
     ACCOUNT("登录你的账号", "使用 ChatGPT 登录"),
     EXPIRED("登录已失效", "使用 ChatGPT 登录"),
     MIC("允许使用麦克风", "授权麦克风"),
-    ACCESS("开启操作助手", "开启无障碍服务"),
+    ACCESS("开启操作助手", "选择操作方式"),
     READY("随时开口", "开启语音控制"),
     CONNECTING("正在连接…", "取消连接"),
     LIVE("可以说话了", "停止会话"),

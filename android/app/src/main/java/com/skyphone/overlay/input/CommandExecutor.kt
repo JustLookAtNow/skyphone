@@ -37,6 +37,7 @@ class CommandExecutor internal constructor(
     constructor(
         context: Context,
         overlayBoundsProvider: () -> Rect?,
+        backendProvider: () -> InputBackend?,
         onAfterAction: () -> Unit = {},
         onStopCommand: () -> Unit = {},
         canDispatchPhysical: () -> Boolean = { true },
@@ -45,7 +46,7 @@ class CommandExecutor internal constructor(
         overlayBoundsProvider = {
             overlayBoundsProvider()?.let { ScreenBounds(it.left, it.top, it.right, it.bottom) }
         },
-        backendProvider = { SkyAccessibilityService.instance },
+        backendProvider = backendProvider,
         appLauncher = { app -> AppLauncher.launch(context, app) },
         onAfterAction = onAfterAction,
         onStopCommand = onStopCommand,
@@ -101,6 +102,8 @@ class CommandExecutor internal constructor(
                 try {
                     executeOne(u.command)
                 } catch (e: CancellationException) {
+                    throw e
+                } catch (e: RootInputException) {
                     throw e
                 } catch (t: Throwable) {
                     OverlayLog.e("Command execution threw", t)
@@ -171,7 +174,7 @@ class CommandExecutor internal constructor(
                 return Outcome(ok, if (ok) null else status, "launch_app", physical = ok)
             }
         }
-        if (type !in ACCESSIBILITY_COMMANDS) {
+        if (type !in INPUT_COMMANDS) {
             return Outcome(true, detail = "unsupported_noop")
         }
         if (type == "computer.text" || type == "computer.type") {
@@ -567,7 +570,7 @@ class CommandExecutor internal constructor(
         private fun hasNonNull(cmd: JSONObject, key: String): Boolean =
             cmd.has(key) && !cmd.isNull(key)
 
-        private val ACCESSIBILITY_COMMANDS = setOf(
+        private val INPUT_COMMANDS = setOf(
             "computer.move",
             "computer.click",
             "computer.drag",

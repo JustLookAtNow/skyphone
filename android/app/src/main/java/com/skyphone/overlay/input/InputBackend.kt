@@ -37,15 +37,15 @@ interface InputBackend {
     suspend fun tap(x: Float, y: Float, durationMs: Long = 60L): Boolean
     suspend fun swipe(points: List<Pair<Float, Float>>, durationMs: Long): Boolean
     suspend fun pinch(cx: Float, cy: Float, startHalfSpan: Float, endHalfSpan: Float, durationMs: Long = 260L): Boolean
-    fun globalBack(): Boolean
-    fun globalHome(): Boolean
-    fun globalRecents(): Boolean
-    fun globalNotifications(): Boolean
-    fun typeText(text: String): String
-    fun pressEnter(): String
-    fun backspace(): String
-    fun pressKeyCode(keyCode: Int): Boolean
-    fun performHotkey(chord: String): String = InputStatus.UNHANDLED
+    suspend fun globalBack(): Boolean
+    suspend fun globalHome(): Boolean
+    suspend fun globalRecents(): Boolean
+    suspend fun globalNotifications(): Boolean
+    suspend fun typeText(text: String): String
+    suspend fun pressEnter(): String
+    suspend fun backspace(): String
+    suspend fun pressKeyCode(keyCode: Int): Boolean
+    suspend fun performHotkey(chord: String): String = InputStatus.UNHANDLED
 }
 
 internal class NodeEnterTarget(

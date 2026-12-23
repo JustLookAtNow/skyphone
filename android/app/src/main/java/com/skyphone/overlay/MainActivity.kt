@@ -15,6 +15,9 @@ import android.provider.Settings
 import android.view.*
 import android.view.ViewGroup.LayoutParams.*
 import android.widget.*
+import com.skyphone.overlay.input.ROOT_MODE
+import com.skyphone.overlay.input.RootInputConnection
+import com.skyphone.overlay.input.RootInputException
 import com.skyphone.overlay.input.SkyAccessibilityService
 import com.skyphone.overlay.net.AuthManager
 import com.skyphone.overlay.net.FastestAccess
@@ -58,9 +61,13 @@ class MainActivity : Activity() {
     private var rendered: Step? = null
     private var resumed = false
     private val status get() = OverlayService.status
+    val rootMode get() = prefs.getBoolean(ROOT_MODE, false)
+    var checkingRoot = false
+        private set
+    private val inputReady get() = rootMode || SkyAccessibilityService.instance != null
     fun hasMic() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     private fun step() = nextStep(status, account, hasMic(),
-        SkyAccessibilityService.instance != null, OverlayService.instance?.muted == true, cancelled)
+        inputReady, OverlayService.instance?.muted == true, cancelled)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -162,7 +169,7 @@ class MainActivity : Activity() {
             if (page == Page.HOME) {
                 if (accessDeadline > 0) {
                     if (SystemClock.elapsedRealtime() >= accessDeadline) accessDeadline = 0
-                    else if (SkyAccessibilityService.instance != null) {
+                    else if (inputReady) {
                         accessDeadline = 0
                         proceed(step())
                         return
@@ -216,7 +223,7 @@ class MainActivity : Activity() {
             return
         }
         if (waiting == Step.ACCESS || waiting == Step.MIC) {
-            resumingVoice = if (waiting == Step.MIC) hasMic() else SkyAccessibilityService.instance != null
+            resumingVoice = if (waiting == Step.MIC) hasMic() else inputReady
             if (waiting == Step.ACCESS && !resumingVoice) accessDeadline = SystemClock.elapsedRealtime() + 2000
             endPrompt()
         }
@@ -224,7 +231,7 @@ class MainActivity : Activity() {
             grant = null
             val handoffReceipt = receipt
             receipt = null
-            if (!hasMic() || SkyAccessibilityService.instance == null) return
+            if (!hasMic() || !inputReady) return
             runCatching {
                 startForegroundService(Intent(this, OverlayService::class.java).apply {
                     action = OverlayService.ACTION_START_SESSION
@@ -396,6 +403,7 @@ class MainActivity : Activity() {
             val checking = fastest.checking && !status.active
             val refreshing = signIn.refreshing && !status.active
             val action = when {
+                checkingRoot -> "正在验证 Root…"
                 checking -> "正在检查 Fastest 资格…"
                 refreshing -> "正在刷新登录状态…"
                 capturing -> "等待授权…"
@@ -405,7 +413,7 @@ class MainActivity : Activity() {
                 if (sessionControls) {
                     if (status.active) OverlayService.instance?.stopSession("user_stop")
                 } else if (current == step() && !capturing) beginVoice()
-            }.apply { isEnabled = !capturing && !checking && !refreshing }, 16)
+            }.apply { isEnabled = !capturing && !checking && !refreshing && !checkingRoot }, 16)
         }
         if (wide) {
             put(stack(false).apply {
@@ -421,7 +429,47 @@ class MainActivity : Activity() {
         }
     }
 
+    fun toggleRootMode() {
+        if (status.active || capturing) return toast("请先停止会话再切换操作方式")
+        if (checkingRoot) return
+        if (rootMode) {
+            prefs.edit().putBoolean(ROOT_MODE, false).apply()
+            show(page)
+            return
+        }
+        val fromHome = page == Page.HOME
+        AlertDialog.Builder(this)
+            .setTitle("开启 Root 模式？")
+            .setMessage("授权后，Skyphone 会通过 Root 执行触控和按键，无需开启无障碍服务。中文等无法直接键入的文字会替换剪贴板内容并粘贴。")
+            .setNegativeButton("取消", null)
+            .setPositiveButton("验证并开启") { _, _ ->
+                checkingRoot = true
+                show(page)
+                scope.launch {
+                    try {
+                        RootInputConnection.open(packageCodePath).close()
+                        prefs.edit().putBoolean(ROOT_MODE, true).apply()
+                        toast("已开启 Root 模式")
+                    } catch (e: RootInputException) {
+                        toast(e.message.orEmpty())
+                    } finally {
+                        checkingRoot = false
+                        if (isActive && page in setOf(Page.HOME, Page.SETTINGS)) show(page)
+                    }
+                    if (rootMode && fromHome && resumed && page == Page.HOME && !status.active) beginVoice()
+                }
+            }.show()
+    }
+
+    private var inputTest: Job? = null
+
+    fun testInput(input: EditText, gestures: Boolean = false) {
+        if (inputTest?.isActive == true) return
+        inputTest = scope.launch { checkInput(input, gestures) }
+    }
+
     fun beginVoice() {
+        if (checkingRoot) return
         accessDeadline = 0
         opened = SystemClock.elapsedRealtime()
         permissionTime = 0
@@ -488,8 +536,9 @@ class MainActivity : Activity() {
             }
             Step.ACCESS -> AlertDialog.Builder(this)
                 .setTitle(current.title)
-                .setMessage("在已安装的服务中开启 Skyphone，允许它按你的指令点按、滑动和输入文字。")
-                .setPositiveButton("前往设置") { _, _ ->
+                .setMessage("在无障碍设置中开启 Skyphone，允许它按指令点按、滑动和输入文字。已 Root 的手机也可以使用 Root 模式。")
+                .setNeutralButton("使用 Root") { _, _ -> toggleRootMode() }
+                .setPositiveButton("无障碍设置") { _, _ ->
                     prompt(current)
                     open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 }.setNegativeButton("稍后", null).show()
