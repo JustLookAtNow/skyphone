@@ -111,8 +111,8 @@ class OverlayService : Service() {
     private var sampled = false
     private var created = false
     private var opened = 0L
-    private var overlay: SessionOverlay? = null
-    val overlayVisible get() = overlay?.attached == true
+    private val overlay get() = marks?.controls
+    val overlayVisible get() = overlay?.isAttachedToWindow == true
     private var permissions = 0L
     private var recovery = ReconnectPolicy()
     private var watchdog: Job? = null
@@ -205,25 +205,19 @@ class OverlayService : Service() {
     fun refreshOverlay() {
         val allowed = status.active && Settings.canDrawOverlays(this)
         val prefs = getSharedPreferences("skyphone_prefs", MODE_PRIVATE)
-        val annotate = allowed && (prefs.getBoolean("marks_text", true) || prefs.getBoolean("marks_shapes", true))
-        if (!annotate || marks?.attached == false) {
-            marks?.close()
-            marks = null
-        }
-        if (annotate && marks == null) marks = MarkWindow.open(this) { overlay?.bounds() }
-
-        val controls = allowed && prefs.getBoolean(SessionOverlay.ENABLED, true)
-        if (!controls || overlay?.attached == false) dismissOverlay()
-        if (controls && overlay == null) {
-            overlay = SessionOverlay.show(this) { stopSession("user_stop") }
-            overlay?.setMuted(muted)
-            recovery.firstReadyAt?.let { overlay?.startTimer(it) }
-        }
+        val annotate = prefs.getBoolean("marks_text", true) || prefs.getBoolean("marks_shapes", true)
+        val controls = prefs.getBoolean(SessionOverlay.ENABLED, true)
+        if (!allowed || (!annotate && !controls)) return dismissOverlay()
+        if (marks?.attached == true && (overlay != null) == controls) return
+        dismissOverlay()
+        marks = if (controls) MarkWindow.open(this) { stopSession("user_stop") } else MarkWindow.open(this)
+        overlay?.setMuted(muted)
+        recovery.firstReadyAt?.let { overlay?.startTimer(it) }
     }
 
     private fun dismissOverlay() {
-        runCatching { overlay?.dismiss() }.onFailure { OverlayLog.e("移除会话控制条失败", it) }
-        overlay = null
+        marks?.close()
+        marks = null
     }
 
     private fun fail(message: String, reason: String = "interrupted") {
@@ -361,7 +355,7 @@ class OverlayService : Service() {
                         accountRejected = true
                         return@launch fail("登录已失效，请重新登录")
                     }
-                    rtc.connect(creds, proxyUrl, model, marks = marks != null)
+                    rtc.connect(creds, proxyUrl, model, marks = marks?.annotationsEnabled == true)
                 } catch (e: Exception) {
                     if (rtcClient !== rtc || e is kotlinx.coroutines.CancellationException) return@launch
                     OverlayLog.e("Skydive 建联失败", e)
@@ -598,7 +592,6 @@ class OverlayService : Service() {
                 if (geo.rotation != currentRotation) {
                     marks?.clear()
                     currentRotation = geo.rotation
-                    overlay?.reposition()
                     OverlayLog.i(
                         "Display rotation changed -> ${geo.rotation}; " +
                             "physical=${geo.physW}x${geo.physH} video=${geo.videoW}x${geo.videoH}",
@@ -655,8 +648,6 @@ class OverlayService : Service() {
         runCatching { audio?.close() }
         audio = null
         executor = null
-        marks?.close()
-        marks = null
         runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }
         wakeLock = null
         status = SessionStatus.DISCONNECTED

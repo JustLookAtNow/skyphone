@@ -293,6 +293,7 @@ fun MainActivity.settingsPage(page: Page) = stack().apply {
                     AlertDialog.Builder(this@settingsPage).setTitle(title)
                         .setSingleChoiceItems(labels, index) { dialog, which ->
                             prefs.edit { putInt(key, values[which]) }
+                            MarkWindow.current?.redraw()
                             dialog.dismiss()
                             show(Page.MARKS)
                         }.show()

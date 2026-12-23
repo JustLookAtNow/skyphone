@@ -8,7 +8,8 @@ import android.os.SystemClock;
 import android.text.*;
 import android.view.*;
 import java.util.*;
-import java.util.function.Supplier;
+import java.util.function.Consumer;
+import com.skyphone.overlay.marks.MarkStore.Mark;
 import org.json.*;
 
 final class Board extends View {
@@ -16,27 +17,13 @@ final class Board extends View {
     private final List<RectF> labels = new ArrayList<>();
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final TextPaint tp=new TextPaint(Paint.ANTI_ALIAS_FLAG);
-    private final LinkedHashMap<String,Mark> marks=new LinkedHashMap<>();
+    private final MarkStore marks=new MarkStore();
     private final KeyguardManager guard;
-    private final RectF controlArea = new RectF();
-    Supplier<Rect> controlBounds = () -> null;
+    Consumer<String> captions;
     private final float dp;
     private final android.content.SharedPreferences prefs;
-    private final Runnable refresh=()->invalidate();
-    private static final class Mark {
-        final JSONObject data;
-        final String kind;
-        final float w,h;
-        final long born,expires;
-        Mark(JSONObject msg, int duration) {
-            data=msg.optJSONObject("cmd");
-            kind=data.optString("type").replaceFirst("^computer[.]","");
-            w=(float)msg.optDouble("w",0); h=(float)msg.optDouble("h",0);
-            if (!(w>0 && h>0 && w<=8192 && h<=8192)) throw new IllegalArgumentException();
-            born=SystemClock.uptimeMillis();
-            expires=BoardMetrics.expiresAt(born, duration, "label".equals(kind), data.optString("text").length());
-        }
-    }
+    private final Runnable refresh=this::refreshMarks;
+
     Board(Context c) {
         super(c);
         prefs=c.getSharedPreferences("skyphone_prefs", Context.MODE_PRIVATE);
@@ -45,26 +32,28 @@ final class Board extends View {
         tp.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
     }
-    void clearMarks() { marks.clear(); removeCallbacks(refresh); invalidate(); }
+    void clearMarks() {
+        marks.clear();
+        removeCallbacks(refresh);
+        contentChanged();
+    }
     @Override protected void onDetachedFromWindow() {clearMarks(); super.onDetachedFromWindow();}
     void accept(JSONObject msg) {
-        String id=msg.optString("id","");
-        if (msg.has("remove")) marks.remove(msg.optString("remove"));
-        if(msg.has("cmd")) {
-            Mark m=new Mark(msg,prefs.getInt("marks_seconds",0));
-            if(m.kind.equals("annotations.clear") || m.kind.equals("clear")) {
-                String target=m.data.optString("drawing_id","");
-                if(target.isEmpty()) marks.clear(); else marks.remove(target);
-            } else {
-                if (guard.isKeyguardLocked()) {marks.clear(); invalidate(); return;}
-                marks.put(id,m);
-                if(marks.size()>64) marks.remove(marks.keySet().iterator().next());
-            }
-        }
+        if (guard.isKeyguardLocked()) { clearMarks(); return; }
+        marks.accept(msg, SystemClock.uptimeMillis(), prefs.getInt("marks_seconds", 0));
+        contentChanged();
+    }
+    private void contentChanged() {
+        if (captions != null) captions.accept(marks.caption());
         invalidate();
     }
+    private void refreshMarks() {
+        if (guard.isKeyguardLocked()) clearMarks();
+        else if (marks.expire(SystemClock.uptimeMillis())) contentChanged();
+        else invalidate();
+    }
     @Override protected void onSizeChanged(int w,int h,int oldW,int oldH) {
-        if (oldW>0 && oldH>0 && (w!=oldW||h!=oldH)) marks.clear();
+        if (oldW>0 && oldH>0 && (w!=oldW||h!=oldH)) clearMarks();
     }
     private int color(String value,int fallback) {
         switch(value.toLowerCase(Locale.ROOT)) {
@@ -143,9 +132,8 @@ final class Board extends View {
     }
     private void label(Canvas c,Mark m,float fade,List<RectF> occupied) {
         fade=BoardMetrics.labelAlpha(fade,prefs.getInt(BoardMetrics.REPLY_TRANSPARENCY,0));
-        String text=m.data.optString("text","").trim();
+        String text=m.text();
         if(text.isEmpty())return;
-        if(text.length()>2048)text=text.substring(0,2048);
         float pad=13*dp,padY=9*dp,margin=12*dp,top=margin,bottom=getHeight()-margin;
         WindowInsets wi=getRootWindowInsets();
         if(wi!=null){
@@ -175,19 +163,18 @@ final class Board extends View {
     }
     @Override protected void onDraw(Canvas c) {
         super.onDraw(c);removeCallbacks(refresh);
-        if(guard.isKeyguardLocked()){marks.clear();return;}
+        if(guard.isKeyguardLocked()){if(!marks.isEmpty())post(refresh);return;}
         long now=SystemClock.uptimeMillis(),wait=Long.MAX_VALUE;
-        marks.values().removeIf(m->m.expires<=now);
         labels.clear();
-        Rect bounds=controlBounds.get();
-        if(bounds!=null) {
-            controlArea.set(bounds);
-            labels.add(controlArea);
-        }
         for(int pass=0;pass<2;pass++)for(Mark m:marks.values()){
             boolean isLabel=m.kind.equals("label");
             if((pass==1)!=isLabel)continue;
-            long left=m.expires-now; float alpha=Math.min(1f,left/350f);
+            long left=m.expires-now;
+            if (isLabel && captions!=null) {
+                wait=Math.min(wait,left);
+                continue;
+            }
+            float alpha=Math.min(1f,left/350f);
             wait=Math.min(wait,left>350?left-350:16);
             if(isLabel)label(c,m,alpha,labels);else shape(c,m,alpha);
         }
