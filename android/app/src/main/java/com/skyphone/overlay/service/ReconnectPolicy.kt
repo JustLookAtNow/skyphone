@@ -16,15 +16,19 @@ internal class ReconnectPolicy {
     private var stableAt: Long? = null
     private var expires: Long? = null
     private var stopped = false
+    var firstReadyAt: Long? = null
+        private set
 
     fun connecting(now: Long) {
         retryAt = null
         deadline = now + 30_000
     }
 
-    fun ready(now: Long) {
+    /** All peers within one screen-sharing session share the original timer base. */
+    fun ready(now: Long): Long {
         deadline = null
         stableAt = now + 15_000
+        return firstReadyAt ?: now.also { firstReadyAt = it }
     }
 
     fun network(up: Boolean, now: Long) {
@@ -59,7 +63,10 @@ internal class ReconnectPolicy {
         return Action.WAIT
     }
 
-    fun stop() { stopped = true }
+    fun stop() {
+        stopped = true
+        firstReadyAt = null
+    }
 
     companion object {
         fun transient(error: Throwable): Boolean {

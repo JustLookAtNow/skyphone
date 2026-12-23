@@ -8,6 +8,22 @@ import org.junit.Test
 class ReconnectPolicyTest {
     private val p = ReconnectPolicy()
 
+    @Test fun timerStartsOnFirstReadyAndSurvivesReconnect() {
+        p.connecting(100)
+        assertNull(p.firstReadyAt)
+        assertEquals(REPLACE, p.failed(1_000))
+        assertEquals(CONNECT, p.tick(2_000, true))
+        assertNull(p.firstReadyAt)
+
+        assertEquals(3_500L, p.ready(3_500))
+        assertEquals(REPLACE, p.failed(5_000))
+        assertEquals(3_500L, p.firstReadyAt)
+        assertEquals(CONNECT, p.tick(7_000, true))
+        assertEquals(3_500L, p.ready(8_000))
+        p.stop()
+        assertNull(p.firstReadyAt)
+    }
+
     @Test fun shortLossKeepsPeer() {
         p.network(false, 0)
         assertEquals(WAIT, p.tick(4999, true))

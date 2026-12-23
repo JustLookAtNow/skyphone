@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.hardware.display.DisplayManager
+import android.text.format.DateUtils
 import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
@@ -23,7 +24,7 @@ import com.skyphone.overlay.webrtc.SessionReplies
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal class SessionOverlay private constructor(context: Context, startedAt: Long, stop: () -> Unit) {
+internal class SessionOverlay private constructor(context: Context, stop: () -> Unit) {
     private val windows = context.getSystemService(WindowManager::class.java)
     private val params = LayoutParams(
         WRAP_CONTENT, WRAP_CONTENT, LayoutParams.TYPE_APPLICATION_OVERLAY,
@@ -36,7 +37,7 @@ internal class SessionOverlay private constructor(context: Context, startedAt: L
     }
     private val replies = SessionReplies()
     private val timer = Chronometer(context).apply {
-        base = startedAt
+        text = DateUtils.formatElapsedTime(0L)
         textSize = 16f
         fontFeatureSettings = "tnum"
         setTextColor(context.ink)
@@ -94,6 +95,10 @@ internal class SessionOverlay private constructor(context: Context, startedAt: L
         enableDragging()
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> reposition() }
         windows.addView(root, params)
+    }
+
+    fun startTimer(firstReadyAt: Long) {
+        timer.base = firstReadyAt
         timer.start()
     }
 
@@ -184,10 +189,10 @@ internal class SessionOverlay private constructor(context: Context, startedAt: L
 
         fun replyAlpha(percent: Int) = (100 - percent.coerceIn(0, MAX_TRANSPARENCY)) / 100f
 
-        fun show(context: Context, startedAt: Long, stop: () -> Unit): SessionOverlay? = runCatching {
+        fun show(context: Context, stop: () -> Unit): SessionOverlay? = runCatching {
             val display = context.getSystemService(DisplayManager::class.java).getDisplay(Display.DEFAULT_DISPLAY)
             val window = context.createWindowContext(display, LayoutParams.TYPE_APPLICATION_OVERLAY, null)
-            SessionOverlay(window, startedAt, stop)
+            SessionOverlay(window, stop)
         }.onFailure { OverlayLog.e("无法显示会话悬浮窗", it) }.getOrNull()
     }
 }
