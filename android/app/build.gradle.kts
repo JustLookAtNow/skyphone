@@ -47,6 +47,9 @@ android {
     }
 
     packaging {
+        resources {
+            merges += "META-INF/xposed/*"
+        }
         jniLibs {
             useLegacyPackaging = true
         }
@@ -54,6 +57,11 @@ android {
 }
 
 dependencies {
+    compileOnly("io.github.libxposed:api:101.0.1")
+    implementation("io.github.libxposed:service:101.0.0") {
+        // The 101 service and its Binder interface contain only Java bytecode.
+        exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
+    }
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")

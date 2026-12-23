@@ -18,6 +18,7 @@ import com.skyphone.overlay.MainActivity
 import com.skyphone.overlay.OverlayLog
 import com.skyphone.overlay.Page
 import com.skyphone.overlay.input.SkyAccessibilityService
+import com.skyphone.overlay.lsposed.LsposedIntegration
 import com.skyphone.overlay.net.AuthManager
 import com.skyphone.overlay.net.SkydiveApi
 import com.skyphone.overlay.service.OverlayService
@@ -125,6 +126,11 @@ fun MainActivity.settingsPage(page: Page) = stack().apply {
                 rootMode -> "已开启"
                 else -> "已关闭"
             }) { toggleRootMode() }
+            if (rootMode) {
+                row("LSPosed 增强", if (LsposedIntegration.service.value != null) "已连接" else "可选") {
+                    showLsposedOptions()
+                }
+            }
             if (Build.VERSION.SDK_INT >= 34) {
                 val single = prefs.getBoolean("single_app", false)
                 row("共享范围", if (single) "每次询问" else "整个屏幕") {

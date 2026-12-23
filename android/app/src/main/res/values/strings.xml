@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Skyphone</string>
+    <string name="lsposed_module_description">为 Skyphone Root 模式提供系统框架层的屏幕共享增强。</string>
     <string name="accessibility_service_label">Skyphone 操作助手</string>
     <string name="accessibility_service_description">用于在本机执行 Skydive 模型返回的点按、长按、滑动、返回/Home 与文字输入动作。</string>
 </resources>

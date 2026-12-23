@@ -297,7 +297,7 @@ class OverlayService : Service() {
         rtcClient = rtc
         val (helper, observer) = rtc.createCapturerObserver()
         val densityDpi = resources.displayMetrics.densityDpi
-        val cap = ProjectionCapturer(projection, densityDpi)
+        val cap = ProjectionCapturer(projection, densityDpi, rootMode = root != null)
         cap.initialize(helper, applicationContext, observer)
         capturer = cap
 
