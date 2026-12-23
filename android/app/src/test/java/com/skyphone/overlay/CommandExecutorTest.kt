@@ -6,6 +6,9 @@ import com.skyphone.overlay.input.CommandExecutor
 import com.skyphone.overlay.input.InputBackend
 import com.skyphone.overlay.input.InputStatus
 import com.skyphone.overlay.input.ScreenBounds
+import com.skyphone.overlay.marks.MarkProtocol
+import com.skyphone.overlay.marks.MarkStream
+import com.skyphone.overlay.net.SkydiveApi
 import com.skyphone.overlay.webrtc.RemoteCommandUpdate
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -175,9 +178,6 @@ class CommandExecutorTest {
             sleeper = { sleptMs += it },
         )
         val displayCommands = listOf(
-            """{"type":"computer.label","text":"Search"}""",
-            """{"type":"computer.clear"}""",
-            """{"type":"computer.drawing.stroke","points":[]}""",
             """{"type":"computer.move","x":120,"y":300}""",
             """{"type":"computer.wait"}""",
             """{"type":"computer.text","text":""}""",
@@ -231,6 +231,42 @@ class CommandExecutorTest {
         assertTrue(backend.calls.isEmpty())
         assertEquals(0, batch.physicalActions)
         assertEquals(0, afterActions)
+    }
+
+    @Test
+    fun sessionControlsGuardInputWithoutChangingStreamedLabelNegotiation() = runBlocking {
+        val session = SkydiveApi.buildHandshakeBody("offer", marks = true).getJSONObject("session")
+        val computer = session.getJSONObject("computer")
+        assertEquals(MarkProtocol.types, computer.getJSONObject("drawing").getJSONArray("supported").toList())
+        assertEquals(listOf("label_text"), computer.getJSONArray("previews").toList())
+        assertTrue(session.getString("context").contains("computer.label"))
+        assertFalse(session.getString("context").contains("computer.ink"))
+
+        val stream = MarkStream()
+        stream.preview(JSONObject("""{"op":"begin","command_id":"a","command_type":"computer.label"}"""))
+        val draft = stream.preview(JSONObject("""{"op":"delta","command_id":"a","append":"你"}"""))!!
+        val rendered = mutableListOf<JSONObject>()
+        val backend = FakeBackend()
+        val executor = CommandExecutor(
+            geometryProvider = { geo },
+            overlayBoundsProvider = { ScreenBounds(700, 1500, 760, 1560) },
+            backendProvider = { backend },
+            elapsedClock = { 1L },
+            renderMark = { id, command -> rendered.add(stream.ready(id, command)!!) },
+        )
+        val batch = executor.executeBatch(listOf(
+            update("a", """{"type":"computer.label","text":"你好","at":[240,510]}"""),
+            update("b", """{"type":"computer.click","x":240,"y":510}"""),
+            update("c", """{"type":"computer.ink"}"""),
+            update("d", """{"type":"computer.clear"}"""),
+        ), 0L)
+        assertEquals(listOf("succeeded", "succeeded", "failed", "succeeded"), batch.results.map { it.getString("status") })
+        assertEquals("unsupported_drawing", batch.results[2].getString("code"))
+        assertEquals(listOf("a", "d"), rendered.map { it.getString("id") })
+        assertEquals(draft.getString("id"), rendered.first().getString("remove"))
+        assertEquals("你好", rendered.first().getJSONObject("cmd").getString("text"))
+        assertEquals(1L, executor.overlayClicksIgnored.get())
+        assertTrue(backend.calls.isEmpty())
     }
 
     @Test

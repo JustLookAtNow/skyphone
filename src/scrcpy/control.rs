@@ -1610,6 +1610,7 @@ impl ActionExecutor {
             | ComputerCommand::LaunchApp { .. }
             | ComputerCommand::TapText { .. }
             | ComputerCommand::Unknown => {}
+            ComputerCommand::Drawing { .. } => return Err("unsupported_drawing".to_owned()),
             ComputerCommand::Invalid { reason, .. } => return Err(reason.clone()),
         }
         Ok(())

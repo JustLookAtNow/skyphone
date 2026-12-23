@@ -31,14 +31,13 @@ import com.skyphone.overlay.ui.*
 import com.skyphone.overlay.webrtc.SkydiveRtcClient
 import kotlinx.coroutines.*
 
-enum class Page { HOME, GUIDE, SETTINGS, ACCOUNT, NETWORK, TOOLS, LOG }
+enum class Page { HOME, GUIDE, SETTINGS, ACCOUNT, NETWORK, TOOLS, LOG, MARKS }
 
 class MainActivity : Activity() {
     companion object {
         private const val MIC = 204
         private const val CAPTURE = 201
         private const val NOTIFY = 203
-        private const val OVERLAY = 205
     }
 
     val prefs by lazy { getSharedPreferences("skyphone_prefs", MODE_PRIVATE) }
@@ -218,7 +217,7 @@ class MainActivity : Activity() {
         signIn.expirePending()
         refreshAccount()
         if (page == Page.HOME && (signIn.waiting || signIn.exchanging)) show(Page.ACCOUNT)
-        else if (page == Page.SETTINGS || page == Page.ACCOUNT ||
+        else if (page == Page.SETTINGS || page == Page.MARKS || page == Page.ACCOUNT ||
             (page == Page.HOME && status.active)) show(page)
         maybeRefreshAccount()
         frame.removeCallbacks(refresh)
@@ -232,6 +231,11 @@ class MainActivity : Activity() {
             resumingVoice = false
             grant = null
             return
+        }
+        // Some overlay settings screens return without delivering an activity result.
+        if (waiting == Step.READY && resumingVoice) {
+            endPrompt()
+            if (!Settings.canDrawOverlays(this)) toast("悬浮窗未开启，可稍后在设置中开启")
         }
         if (waiting == Step.ACCESS || waiting == Step.MIC) {
             resumingVoice = if (waiting == Step.MIC) hasMic() else inputReady
@@ -585,11 +589,15 @@ class MainActivity : Activity() {
     private fun askOverlayPermission() {
         prompt(Step.READY)
         AlertDialog.Builder(this)
-            .setTitle("开启会话悬浮窗？")
-            .setMessage("切换应用后也能看到 Skydive 的文字回复、会话时长，并随时停止。共享整个屏幕时，悬浮窗也会出现在共享画面里。\n\n请在系统设置中选择 Skyphone，允许显示在其他应用上层。")
+            .setTitle("允许显示在其他应用上层？")
+            .setMessage("切换应用后也能看到文字回复、屏幕标注和会话时长，并随时停止。共享整个屏幕时，这些内容也会出现在共享画面里。\n\n请在系统设置中选择 Skyphone，允许显示在其他应用上层。")
             .setPositiveButton("去设置") { _, _ ->
                 prefs.edit { putBoolean("asked_overlay", true) }
-                openOverlaySettings()
+                if (openOverlaySettings()) resumingVoice = true
+                else {
+                    endPrompt()
+                    capture()
+                }
             }
             .setNegativeButton("暂不开启") { _, _ ->
                 prefs.edit { putBoolean("asked_overlay", true) }
@@ -600,17 +608,9 @@ class MainActivity : Activity() {
             .show()
     }
 
-    @Suppress("DEPRECATION")
-    fun openOverlaySettings() {
-        val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri())
-        runCatching { startActivityForResult(intent, OVERLAY) }.onFailure {
-            toast("请在系统设置中开启 Skyphone 悬浮窗权限")
-            if (waiting == Step.READY) {
-                endPrompt()
-                capture()
-            }
-        }
-    }
+    fun openOverlaySettings(): Boolean = runCatching {
+        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
+    }.onFailure { toast("请在系统设置中开启 Skyphone 悬浮窗权限") }.isSuccess
 
     private fun capture() {
         if (capturing || status.active) return
@@ -644,11 +644,6 @@ class MainActivity : Activity() {
     @Deprecated("Activity result API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == OVERLAY && waiting == Step.READY) {
-            endPrompt()
-            if (!Settings.canDrawOverlays(this)) toast("悬浮窗未开启，可稍后在设置中开启")
-            resumingVoice = true
-        }
         if (requestCode == CAPTURE && capturing) {
             endPrompt()
             capturing = false

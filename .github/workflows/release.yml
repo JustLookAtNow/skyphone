@@ -10,22 +10,10 @@ name: Release
         description: Existing draft ID containing only the locally signed APK (empty for build only)
         type: string
       apk_sha256:
-        description: SHA-256 from local sign and device acceptance
+        description: SHA-256 from local sign and APK verification
         type: string
-      login_disabled:
-        description: Required true only while android-login.sha256 is UNAPPROVED (in-app Android sign-in disabled)
-        type: boolean
-        default: false
-      domain_verified:
-        description: Production domain and OS App Link verified for this APK
-        type: boolean
-        default: false
-      user_authorized:
-        description: Real browser consent and account sign-in verified on a clean install
-        type: boolean
-        default: false
-      session_verified:
-        description: Live Skydive session and control verified without imported credentials
+      browser_login:
+        description: Required true to publish with the pinned Codex browser + loopback Android login (unit tests and CI only; no live-device claim)
         type: boolean
         default: false
 
@@ -52,11 +40,9 @@ jobs:
           distribution: temurin
           java-version: 21
       - run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-36" "build-tools;36.0.0"
-      - name: Build offline or check the production registration before publication
+      - name: Build offline or check the pinned browser OAuth login before publication
         env:
           DRAFT_ID: ${{ inputs.draft_id }}
-          ANDROID_PUBLIC_CLIENT_ID: ${{ vars.ANDROID_PUBLIC_CLIENT_ID }}
-          ANDROID_PUBLIC_REDIRECT: ${{ vars.ANDROID_PUBLIC_REDIRECT }}
         run: |
           if [[ -n "$DRAFT_ID" ]]; then
             python3 -B scripts/release/android_login.py build
@@ -285,12 +271,7 @@ jobs:
           path: release-raw
       - name: Check every file before making the draft public
         env:
-          ANDROID_LOGIN_DISABLED: ${{ inputs.login_disabled }}
-          DOMAIN_VERIFIED: ${{ inputs.domain_verified }}
-          USER_AUTHORIZED: ${{ inputs.user_authorized }}
-          SESSION_VERIFIED: ${{ inputs.session_verified }}
-          ANDROID_PUBLIC_CLIENT_ID: ${{ vars.ANDROID_PUBLIC_CLIENT_ID }}
-          ANDROID_PUBLIC_REDIRECT: ${{ vars.ANDROID_PUBLIC_REDIRECT }}
+          ANDROID_BROWSER_LOGIN: ${{ inputs.browser_login }}
           GH_TOKEN: ${{ github.token }}
           DRAFT_ID: ${{ inputs.draft_id }}
           APK_SHA256: ${{ inputs.apk_sha256 }}

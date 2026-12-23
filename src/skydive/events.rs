@@ -131,6 +131,8 @@ pub enum ComputerCommand {
     LaunchApp { app: String },
     #[serde(rename = "computer.tap_text", alias = "computer.click_text")]
     TapText { text: String },
+    #[serde(rename = "drawing")]
+    Drawing { payload: Value },
     #[serde(other)]
     Unknown,
 }
@@ -300,6 +302,15 @@ impl ComputerCommand {
                     .unwrap_or("")
                     .to_owned(),
             }),
+            k if super::marks::supported(k) => Ok(Self::Drawing { payload: v.clone() }),
+            k if k == "computer.ink"
+                || k.starts_with("computer.ink.")
+                || k.starts_with("computer.drawing")
+                || k.starts_with("computer.annotations.")
+                || v.get("drawing_id").is_some() =>
+            {
+                Ok(Self::invalid(k, "unsupported_drawing"))
+            }
             _ => Ok(Self::Unknown),
         }
         .map_err(|e: String| format!("{kind}: {e}"))
@@ -452,7 +463,7 @@ pub fn summarize_command(cmd: &ComputerCommand) -> String {
         ComputerCommand::Gesture { name } => format!("name={name}"),
         ComputerCommand::LaunchApp { app } => format!("app={app}"),
         ComputerCommand::TapText { text } => format!("chars={}", text.chars().count()),
-        ComputerCommand::Unknown => String::new(),
+        ComputerCommand::Drawing { .. } | ComputerCommand::Unknown => String::new(),
     }
 }
 
@@ -521,7 +532,14 @@ impl ServerEvent {
                             continue;
                         }
                         match item.get("command").cloned() {
-                            Some(cmd_val) => match ComputerCommand::from_value(cmd_val) {
+                            Some(mut cmd_val) => match ComputerCommand::from_value({
+                                if let Some(draw_id) = item.get("drawing_id") {
+                                    if cmd_val.is_object() && cmd_val.get("drawing_id").is_none() {
+                                        cmd_val["drawing_id"] = draw_id.clone();
+                                    }
+                                }
+                                cmd_val
+                            }) {
                                 Ok(command) => updates.push(CommandUpdate {
                                     op,
                                     command_id,
@@ -722,7 +740,9 @@ mod tests {
         );
         assert_eq!(updates[12].command, ComputerCommand::Stop);
         assert_eq!(updates[13].command, ComputerCommand::Wait);
-        assert_eq!(updates[14].command, ComputerCommand::Unknown);
+        assert!(
+            matches!(&updates[14].command, ComputerCommand::Invalid { reason, .. } if reason == "unsupported_drawing")
+        );
     }
 
     #[test]

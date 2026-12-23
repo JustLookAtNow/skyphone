@@ -8,7 +8,7 @@
 
 **Настройка на компьютере одной фразой — управляйте телефоном Android голосом с ChatGPT Skydive**
 
-**[🤖 Настройка на компьютере одной фразой](#one-sentence-setup)** · **[Скачать для Android (APK)](#android)** · v0.3.0
+**[🤖 Настройка на компьютере одной фразой](#one-sentence-setup)** · **[Скачать для Android (APK)](#android)** · v0.3.1
 
 На Android 13 и новее приложение работает автономно — компьютер, USB и ADB не нужны.
 
@@ -37,9 +37,9 @@
 
 ## Только на телефоне
 
-**Android 13+** · [skyphone-v0.3.0-android.apk](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone-v0.3.0-android.apk)
+**Android 13+** · [skyphone-v0.3.1-android.apk](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone-v0.3.1-android.apk)
 
-На Android 13 и новее подписанный APK работает автономно — без компьютера, USB или ADB. **Вход в ChatGPT внутри Android-приложения в v0.3.0 ещё не открыт** (при попытке входа отображается уведомление; устройства с уже сохранённой действительной локальной сессией `auth.json` могут продолжать работу). Включите службу специальных возможностей, разрешите микрофон и подтверждайте демонстрацию экрана для каждого сеанса. По умолчанию используется голос, разрешение на показ поверх других приложений не требуется.
+На Android 13 и новее подписанный APK работает автономно — без компьютера, USB или ADB. **Начиная с v0.3.1 входить в ChatGPT можно прямо в браузере телефона, без компьютера**; устройства с уже действующей сессией могут продолжать её использовать. Включите службу специальных возможностей, разрешите микрофон и подтверждайте демонстрацию экрана для каждого сеанса. По умолчанию используется голос, разрешение на показ поверх других приложений не требуется.
 
 > Скажите «Открой настройки и проверь заряд батареи».
 
@@ -50,7 +50,15 @@
 <sub>Первый запуск · Запрос доступа к микрофону (简体中文)<br />Эмулятор Android 16 · тестовая сборка без активного сеанса</sub>
 </div>
 
-Во время сеанса звук и изображение с экрана передаются в облако. Отключение микрофона не останавливает показ экрана. Чтобы прекратить показ, завершите сеанс.
+Во время сеанса звук и изображение с экрана передаются в облако. Отключение микрофона не останавливает показ экрана. Чтобы прекратить показ, завершите сеанс. При обрыве сети автономное Android-приложение сохраняет захват экрана и автоматически повторяет подключение до трёх минут (максимум шесть попыток). После переподключения прежний контекст разговора может быть утерян. Нажмите «Стоп», чтобы отменить восстановление.
+
+### Пометки на экране Android
+
+Используйте одну версию приложения для Android и CLI или настольного приложения. На телефоне откройте **Настройки → Пометки на экране** (设置 → 屏幕标注) и разрешите Skyphone показывать содержимое поверх других приложений. Голосовое управление работает и без этого разрешения. Один и тот же APK подходит для работы на телефоне и с компьютера через ADB.
+
+В конвертере единиц калькулятора скажите «Обведи значок температуры и выдели строку длины. Объясни разницу на экране, ничего не нажимая». Текст появляется по мере генерации. Пометки пропускают касания и исчезают автоматически или по вашей просьбе. Android может скрывать их на экране блокировки и на защищённых экранах.
+
+При управлении с компьютера он отвечает за вход в аккаунт, захват экрана и звук с микрофона. Телефон получает команды рисования по временному соединению ADB. Обычное управление доступно и со старым APK, и без него.
 
 <a id="desktop-app"></a>
 
@@ -138,16 +146,16 @@
 
 <a id="downloads"></a>
 
-## Загрузки · v0.3.0
+## Загрузки · v0.3.1
 
-- **Mac · Apple Silicon** [`skyphone_0.3.0_aarch64.dmg`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone_0.3.0_aarch64.dmg) · [`skyphone_0.3.0_aarch64.app.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone_0.3.0_aarch64.app.tar.gz)
-- **Mac · Intel** [`skyphone_0.3.0_x64.dmg`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone_0.3.0_x64.dmg) · [`skyphone_0.3.0_x64.app.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone_0.3.0_x64.app.tar.gz)
-- **Windows · x64** [`skyphone_0.3.0_x64-setup.exe`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone_0.3.0_x64-setup.exe) · [`skyphone_0.3.0_x64_en-US.msi`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone_0.3.0_x64_en-US.msi)
-- **CLI · Mac** [`skyphone-v0.3.0-aarch64-apple-darwin.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone-v0.3.0-aarch64-apple-darwin.tar.gz) · [`skyphone-v0.3.0-x86_64-apple-darwin.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone-v0.3.0-x86_64-apple-darwin.tar.gz)
-- **CLI · Windows** [`skyphone-v0.3.0-x86_64-pc-windows-msvc.zip`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone-v0.3.0-x86_64-pc-windows-msvc.zip)
-- **CLI · Linux** [`skyphone-v0.3.0-x86_64-unknown-linux-gnu.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone-v0.3.0-x86_64-unknown-linux-gnu.tar.gz)
+- **Mac · Apple Silicon** [`skyphone_0.3.1_aarch64.dmg`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone_0.3.1_aarch64.dmg) · [`skyphone_0.3.1_aarch64.app.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone_0.3.1_aarch64.app.tar.gz)
+- **Mac · Intel** [`skyphone_0.3.1_x64.dmg`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone_0.3.1_x64.dmg) · [`skyphone_0.3.1_x64.app.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone_0.3.1_x64.app.tar.gz)
+- **Windows · x64** [`skyphone_0.3.1_x64-setup.exe`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone_0.3.1_x64-setup.exe) · [`skyphone_0.3.1_x64_en-US.msi`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone_0.3.1_x64_en-US.msi)
+- **CLI · Mac** [`skyphone-v0.3.1-aarch64-apple-darwin.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone-v0.3.1-aarch64-apple-darwin.tar.gz) · [`skyphone-v0.3.1-x86_64-apple-darwin.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone-v0.3.1-x86_64-apple-darwin.tar.gz)
+- **CLI · Windows** [`skyphone-v0.3.1-x86_64-pc-windows-msvc.zip`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone-v0.3.1-x86_64-pc-windows-msvc.zip)
+- **CLI · Linux** [`skyphone-v0.3.1-x86_64-unknown-linux-gnu.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone-v0.3.1-x86_64-unknown-linux-gnu.tar.gz)
 
-[GitHub Releases](https://github.com/qybaihe/skyphone/releases/tag/v0.3.0) · [SHA256SUMS.txt](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/SHA256SUMS.txt) · [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools)
+[GitHub Releases](https://github.com/qybaihe/skyphone/releases/tag/v0.3.1) · [SHA256SUMS.txt](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/SHA256SUMS.txt) · [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools)
 
 <details>
 <summary>🖥️ Приложение для macOS и Windows · Node.js 22+</summary>

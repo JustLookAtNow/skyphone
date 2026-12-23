@@ -35,6 +35,8 @@ source_sha=$(unzip -p "$apk" assets/skyphone-commit) || fail "Missing commit"
 report=$("$tools/apksigner" verify --verbose --print-certs "$apk")
 grep -Fxq "Signer #1 certificate SHA-256 digest: $cert" <<< "$report"
 grep -Fxq 'Number of signers: 1' <<< "$report"
+grep -Fxq 'Verified using v3 scheme (APK Signature Scheme v3): true' <<< "$report" || fail "Missing APK v3 signature"
+"$tools/zipalign" -c 4 "$apk" || fail "APK is not 4-byte zipaligned"
 if grep -Ei 'certificate DN:.*CN=Android Debug' <<< "$report"; then exit 1; fi
 info=$("$tools/aapt" dump badging "$apk")
 grep -Fq "package: name='com.skyphone.overlay' versionCode='$code' versionName='$version' " <<< "$info" || fail "Package or version mismatch"

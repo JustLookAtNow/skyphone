@@ -19,7 +19,7 @@ class ReleaseCheck(unittest.TestCase):
         self.root = Path(tmp.name)
         self.assets = self.root / "release"
         self.assets.mkdir()
-        self.packages = check.inventory("0.3.0")
+        self.packages = check.inventory("0.3.1")
         manifest = []
         for name in self.packages:
             data = name.encode()
@@ -39,7 +39,7 @@ class ReleaseCheck(unittest.TestCase):
             Image.new("RGB", (2, 2), (i, 0, 0)).save(pictures / f"{['android', 'desktop'][i // 2]}-{i}.png")
         self.page = self.root / "README.md"
         pages = [self.page, *(docs / f"README_{lang}.md" for lang in "de es fr ja ko ru zh".split())]
-        self.base = f"{check.REPO}/releases/download/v0.3.0/"
+        self.base = f"{check.REPO}/releases/download/v0.3.1/"
         for page in pages:
             prefix = "" if page == self.page else "../../"
             lines = [f"[lang]({prefix}{other.relative_to(self.root)})" for other in pages if page != other]
@@ -52,7 +52,7 @@ class ReleaseCheck(unittest.TestCase):
             page.write_text("\n\n".join(lines))
 
     def run_check(self, expected=None):
-        result = subprocess.run([sys.executable, self.script, "0.3.0", "--released", "--assets",
+        result = subprocess.run([sys.executable, self.script, "0.3.1", "--released", "--assets",
                                  self.assets], capture_output=True, text=True)
         if expected:
             self.assertNotEqual(result.returncode, 0)
@@ -65,7 +65,7 @@ class ReleaseCheck(unittest.TestCase):
 
     def test_missing_and_wrong_version(self):
         apk = self.assets / self.packages[0]
-        apk.rename(apk.with_name(apk.name.replace("0.3.0", "0.2.0")))
+        apk.rename(apk.with_name(apk.name.replace("0.3.1", "0.2.0")))
         self.run_check("0.2.0")
         self.sums.unlink()
         self.run_check("SHA256SUMS.txt")
@@ -87,7 +87,7 @@ class ReleaseCheck(unittest.TestCase):
         self.run_check("extra Counter")
         self.page.write_text(body.replace(apk, f"`{apk}`"))
         self.run_check("missing Counter")
-        self.page.write_text(body.replace(self.base, self.base.replace("0.3.0", "0.2.0")))
+        self.page.write_text(body.replace(self.base, self.base.replace("0.3.1", "0.2.0")))
         self.run_check("missing Counter")
 
     def test_missing_desktop(self):
@@ -107,13 +107,13 @@ class ReleaseCheck(unittest.TestCase):
 
     def test_offline_direct_and_index_links(self):
         body = self.page.read_text()
-        tag = f"[release]({check.REPO}/releases/tag/v0.3.0)"
+        tag = f"[release]({check.REPO}/releases/tag/v0.3.1)"
         self.page.write_text(body + "\n\n" + tag)
-        direct = subprocess.run([sys.executable, self.script, "0.3.0"], capture_output=True, text=True)
+        direct = subprocess.run([sys.executable, self.script, "0.3.1"], capture_output=True, text=True)
         self.assertNotEqual(direct.returncode, 0)  # other locales still lack the tag link
         for other in (self.root / "docs/readme").glob("README_*.md"):
             other.write_text(other.read_text() + "\n\n" + tag)
-        direct = subprocess.run([sys.executable, self.script, "0.3.0"], capture_output=True, text=True)
+        direct = subprocess.run([sys.executable, self.script, "0.3.1"], capture_output=True, text=True)
         self.assertEqual(direct.returncode, 0, direct.stderr)
 
         for page in [self.page, *(self.root / "docs/readme").glob("README_*.md")]:
@@ -122,7 +122,7 @@ class ReleaseCheck(unittest.TestCase):
             lines += [f"[releases]({check.REPO}/releases)",
                       *(f"`{name}`" for name in [*self.packages, check.SUMS])]
             page.write_text("\n\n".join(lines))
-        preview = subprocess.run([sys.executable, self.script, "0.3.0"], capture_output=True, text=True)
+        preview = subprocess.run([sys.executable, self.script, "0.3.1"], capture_output=True, text=True)
         self.assertEqual(preview.returncode, 0, preview.stderr)
 
     def test_picture_color_scheme_sources(self):

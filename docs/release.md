@@ -4,7 +4,7 @@ Use the same reviewed commit for the Android APK, six desktop files, four CLI ar
 
 ## Acceptance before tagging
 
-- Confirm the version in both Cargo manifests and locks, npm manifest and lock, and Tauri config. Run `python3 -B -m unittest discover -s scripts/release`. The release Gradle init script derives Android versionName from npm and versionCode as major × 10000 + minor × 100 + patch (0.3.0 → 300). Use minor and patch below 100. A normal development build keeps its own defaults.
+- Confirm the version in both Cargo manifests and locks, npm manifest and lock, and Tauri config. Run `python3 -B -m unittest discover -s scripts/release`. The release Gradle init script derives Android versionName from npm and versionCode as major × 10000 + minor × 100 + patch (0.3.0 → 300, 0.3.1 → 301). Use minor and patch below 100. A normal development build keeps its own defaults.
 - Review all localized README links, screenshots, platform requirements and both languages in `scripts/release/notes.md`. Check the primary link is the computer one-sentence setup, followed by the standalone Android APK. Confirm Android permission and account instructions against the final build.
 - On both Android and desktop, verify that Fastest is restricted to ChatGPT Pro Max and that the usage warning (up to about 10× the default) appears before selection. Confirm both languages in the release notes match the tested behavior.
 - Check the approved license declaration against the final LICENSE and required notices in desktop, Android, CLI archives and release notes before tagging.
@@ -20,29 +20,21 @@ Run `python3 -B scripts/release/notices.py "relative/path/to/package"` at reposi
 
 ## Android login release gates
 
-The current adapter follows `android/app-links/README.md`. The candidate domain is not proof of approval. Keep `scripts/release/android-login.sha256` at `UNAPPROVED` until the service approves a production Android public client and exact App Link. A provider or callback change requires review of `android_login.py`, its tests and the pin.
+Starting with v0.3.1, the Android adapter signs in to ChatGPT through the phone browser using the public Codex OAuth client, PKCE S256 and a localhost loopback callback (`android/app-links/README.md`). The earlier HTTPS App Link + SIWC OIDC adapter (`ChatGptOidc`, `.ChatGptCallback`, `ANDROID_PUBLIC_CLIENT_ID` and `ANDROID_PUBLIC_REDIRECT`) was removed; v0.3.0's `UNAPPROVED` login-disabled mode is no longer supported for publication.
 
-Two explicit release modes are supported:
+`scripts/release/android-login.sha256` pins the SHA-256 of three public ASCII constants read from `ChatGptOAuth.kt` and `SignIn.kt`, separated by one LF:
 
-- **`UNAPPROVED` (login-disabled, used by v0.3.0):** No registration variables may be set. Builds compile an empty client ID/redirect and disable the `ChatGptCallback` alias; `android_login.py` verifies the disabled alias, empty registration literals and the "login not yet open" notice in the APK. Publication requires `login_disabled=true` (`ANDROID_LOGIN_DISABLED=true`) and forbids claiming `domain_verified`, `user_authorized` or `session_verified`.
-- **Approved (login-enabled):** Both public registration values below must match the committed pin. `android_login.py` verifies the enabled autoVerify App Link and OIDC implementation, and publication additionally requires all three live acceptance gates below.
+1. `CLIENT_ID` (`app_EMoamEEZ73f0CkXaXp7hrann`)
+2. Loopback redirect (`http://localhost:1455/auth/callback`)
+3. App return deep link (`skyphone://auth`)
 
-The build-only workflow without a draft ID, `scripts/release/android.sh build` and ordinary debug builds remain usable without registration.
+Run `python3 -B scripts/release/android_login.py fingerprint` to print only the digest. Any provider, client, port, path or deep-link change requires review of `android_login.py`, its tests and the pin. Legacy `ANDROID_PUBLIC_CLIENT_ID`, `ANDROID_PUBLIC_REDIRECT` and `ORG_GRADLE_PROJECT_skyphoneChatGpt*` variables are rejected. Never supply a client secret, credential, token, callback query, cookie or account data.
 
-Set only these public values in the signing shell and matching GitHub Actions **variables**. Never supply a client secret, credential, token, callback query, cookie or account data. Both registration values are visible in the APK.
+Run `python3 -B scripts/release/android_login.py build` to inspect the unsigned APK without signing. Signing checks both unsigned and signed output. Publication checks the downloaded signed draft again. SDK command-line tools latest must include apkanalyzer.
 
-| Environment and repository variable | Gradle project property |
-| --- | --- |
-| `ANDROID_PUBLIC_CLIENT_ID` | `skyphoneChatGptClientId` |
-| `ANDROID_PUBLIC_REDIRECT` | `skyphoneChatGptRedirect` |
+Static checks verify `FOREGROUND_SERVICE_SPECIAL_USE`, the `skyphone://auth` browsable intent filter on `MainActivity`, the non-exported `SignInService` (`specialUse` with `PROPERTY_SPECIAL_USE_FGS_SUBTYPE=oauth_loopback_callback`), and the packaged `ChatGptOAuth`, `LoopbackServer`, `TokenStore` / `KeyStoreTokenCipher` (AndroidKeyStore AES-GCM), `SignIn` and `MainActivity` code. They also reject the legacy `.ChatGptCallback` alias, the retired `https://skyphone.dev/oauth/android/callback` App Link and the "当前版本尚未开放登录" disabled switch. Certificate pin, non-debuggable, package/version, minimum/target SDK and exact LF notice-byte checks remain mandatory.
 
-For this adapter the registered URL must be exactly `https://skyphone.dev/oauth/android/callback`. Run `python3 -B scripts/release/android_login.py fingerprint` to print only the digest. Independently compare the approved registration, review the digest and commit it to the pin file before building the candidate. The digest binds the two ASCII values in table order separated by one LF. The production build passes them through Gradle's environment mapping. Run `python3 -B scripts/release/android_login.py build` to inspect the unsigned APK without signing. Signing checks both unsigned and signed output. Publication checks the downloaded signed draft again. SDK command-line tools latest must include apkanalyzer.
-
-Static checks inspect the enabled callback, exact intent filter, compiled public registration, launcher and OIDC implementation. They cannot demonstrate service approval or successful login. Keep separate evidence for the exact accepted APK digest. Each workflow confirmation defaults to false. Never confirm a simulated result.
-
-1. `domain_verified` requires the production HTTPS callback and assetlinks.json to work directly, the production package and certificate to match, and Android to report the domain verified and link handling enabled.
-2. `user_authorized` requires a clean installation, real user consent in the system browser, return to the application and verified identity. Check denial and sign-out as well.
-3. `session_verified` requires separately approved realtime access and a live Skydive session including an actual action and stop on the same installation, without imported credentials, an earlier private session or a computer. Identity-only login cannot satisfy this gate.
+Publication requires `browser_login=true` (`ANDROID_BROWSER_LOGIN=true`), rejects `login_disabled=true` (`ANDROID_LOGIN_DISABLED=true`) and rejects an `UNAPPROVED` or mismatched pin. Static checks and unit tests cannot prove live-device browser consent or realtime session behavior: do not set `domain_verified`, `user_authorized` or `session_verified` unless separately verified on hardware, and describe verification status honestly in release notes.
 
 ## Signing Mac
 
@@ -58,6 +50,6 @@ The encrypted backup at `Backup/release.p12` is on the same machine. The owner s
 
 1. Recheck the accepted SHA and that no tag or release already occupies the intended version. Create the approved tag once. A tag push builds and tests only. Never move the tag to retry.
 2. Create one stable draft using the existing tag with `gh release create "$tag" "$apk" --draft --verify-tag --title "Skyphone $tag" --notes "Pending verification"`. Supply only the accepted signed APK. Obtain the numeric draft ID from the repository releases API with write access. Check the tag, draft status and uploaded APK.
-3. Dispatch Release at the existing tag, supplying `draft_id` and `apk_sha256` from the local signing output. Confirm all three Android gates above for this digest. This is the publication action. Blank draft ID means builds only. The workflow runs CI, rebuilds unsigned Android and all desktop and CLI targets, verifies the draft APK, checks the exact inventory and uploads the ten remaining packages and SHA256SUMS.txt. It compares every server digest and the tag commit before publishing the draft in one update.
+3. Dispatch Release at the existing tag, supplying `draft_id` and `apk_sha256` from the local signing output plus `browser_login=true` to confirm the pinned browser-loopback login gate. This is the publication action. Blank draft ID means builds only. The workflow runs CI, rebuilds unsigned Android and all desktop and CLI targets, verifies the draft APK, checks the exact inventory and uploads the ten remaining packages and SHA256SUMS.txt. It compares every server digest and the tag commit before publishing the draft in one update.
 4. If interrupted, inspect draft state before retrying. A partial draft remains private. After review, remove only incomplete run uploads to restore the original APK-only draft. Reuse the same draft and tag. If the final API response was lost, check public state first.
 5. Verify all twelve direct downloads and run `shasum -a 256 -c SHA256SUMS.txt`. Check the release notes and README links on GitHub. The notes control download ordering. GitHub controls the separate Assets list.

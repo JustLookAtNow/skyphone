@@ -170,7 +170,21 @@ pub async fn create_session_with_config(
     offer_sdp: &str,
     config: &SessionConfig,
 ) -> Result<HandshakeResponse, SkydiveError> {
-    let body = build_handshake_body_with_config(offer_sdp, config);
+    create_session_for_screen(client, sd_url, creds, offer_sdp, config, false).await
+}
+
+pub(super) async fn create_session_for_screen(
+    client: &reqwest::Client,
+    sd_url: &str,
+    creds: &AuthCredentials,
+    offer_sdp: &str,
+    config: &SessionConfig,
+    show_marks: bool,
+) -> Result<HandshakeResponse, SkydiveError> {
+    let mut body = build_handshake_body_with_config(offer_sdp, config);
+    if show_marks {
+        super::marks::configure(&mut body["session"]);
+    }
     let resp = client
         .post(sd_url)
         .header("Authorization", format!("Bearer {}", creds.access_token))

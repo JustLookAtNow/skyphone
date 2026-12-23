@@ -8,7 +8,7 @@
 
 **컴퓨터에서는 한 문장으로 설정 — ChatGPT Skydive로 안드로이드 폰을 음성으로 제어하세요**
 
-**[🤖 컴퓨터용 한 문장 설정](#one-sentence-setup)** · **[Android 다운로드 (APK)](#android)** · v0.3.0
+**[🤖 컴퓨터용 한 문장 설정](#one-sentence-setup)** · **[Android 다운로드 (APK)](#android)** · v0.3.1
 
 Android 13 이상에서는 단독으로 실행되며 컴퓨터, USB, ADB가 필요 없습니다.
 
@@ -37,9 +37,9 @@ https://github.com/qybaihe/skyphone 을 설치하고 시작해 줘(CLI와 Agent 
 
 ## 휴대폰만 사용하기
 
-**Android 13+** · [skyphone-v0.3.0-android.apk](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone-v0.3.0-android.apk)
+**Android 13+** · [skyphone-v0.3.1-android.apk](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone-v0.3.1-android.apk)
 
-Android 13 이상에서는 서명된 APK가 컴퓨터, USB 또는 ADB 없이 독립 실행됩니다. **v0.3.0에서는 Android 앱 내 ChatGPT 신규 로그인이 아직 열리지 않았습니다**(로그인 시도 시 아직 열리지 않았다는 안내가 표시되며, 유효한 앱 내 `auth.json` 세션이 이미 있는 기기에서는 계속 사용할 수 있습니다). 접근성 서비스와 마이크 권한을 허용하고 매 세션마다 화면 공유를 승인하세요. 기본 입력 방식은 음성이며 다른 앱 위에 표시 권한은 필요 없습니다.
+Android 13 이상에서는 서명된 APK가 컴퓨터, USB 또는 ADB 없이 독립 실행됩니다. **v0.3.1부터 스마트폰 브라우저에서 바로 ChatGPT에 로그인할 수 있으며 컴퓨터가 필요 없습니다**. 유효한 세션이 이미 있는 기기에서는 계속 사용할 수 있습니다. 접근성 서비스와 마이크 권한을 허용하고 매 세션마다 화면 공유를 승인하세요. 기본 입력 방식은 음성이며 다른 앱 위에 표시 권한은 필요 없습니다.
 
 > “설정을 열고 배터리 잔량을 확인해 줘”라고 말해 보세요.
 
@@ -50,7 +50,15 @@ Android 13 이상에서는 서명된 APK가 컴퓨터, USB 또는 ADB 없이 독
 <sub>첫 실행 안내 · 마이크 권한 안내 (简体中文)<br />Android 16 에뮬레이터 · 테스트 버전, 대기 중</sub>
 </div>
 
-세션 중에는 음성과 화면이 클라우드로 전송됩니다. 마이크를 음소거해도 화면 공유는 계속됩니다. 공유를 중지하려면 세션을 종료하세요.
+세션 중에는 음성과 화면이 클라우드로 전송됩니다. 마이크를 음소거해도 화면 공유는 계속됩니다. 공유를 중지하려면 세션을 종료하세요. 네트워크가 끊겨도 Android 단독 앱은 화면 캡처를 유지한 채 최대 3분 동안(최대 6회) 자동으로 재연결을 시도합니다. 재연결 후에는 이전 대화 맥락이 사라질 수 있습니다. 복구를 취소하려면 중지를 탭하세요.
+
+### Android 화면에 표시하기
+
+Android 앱과 CLI 또는 데스크톱 앱의 버전을 맞춰 주세요. 휴대폰의 **설정 → 화면 주석** (设置 → 屏幕标注)에서 Skyphone이 다른 앱 위에 표시되도록 허용하세요. 음성 제어는 이 권한 없이도 작동합니다. 휴대폰 단독 세션과 컴퓨터에서 ADB로 연결한 세션 모두 같은 APK를 사용합니다.
+
+계산기 단위 변환 화면에서 “온도 아이콘에 동그라미를 치고 길이 행을 강조해 줘. 아무것도 누르지 말고 화면에 차이점을 설명해 줘”라고 말해 보세요. 답변이 작성되는 대로 화면에 나타납니다. 표시 아래의 버튼도 누를 수 있습니다. 표시는 자동으로 사라지며 음성으로도 지울 수 있습니다. Android가 잠금 화면과 보호된 화면에서 표시를 숨길 수 있습니다.
+
+컴퓨터에서 세션을 시작하면 로그인, 화면 캡처, 마이크 입력을 컴퓨터가 담당합니다. 휴대폰은 임시 ADB 연결을 통해 그리기 명령을 받습니다. 이전 APK를 사용하거나 APK가 없어도 기본 제어 기능은 그대로 작동합니다.
 
 <a id="desktop-app"></a>
 
@@ -138,16 +146,16 @@ Android 13 이상에서는 서명된 APK가 컴퓨터, USB 또는 ADB 없이 독
 
 <a id="downloads"></a>
 
-## 다운로드 · v0.3.0
+## 다운로드 · v0.3.1
 
-- **Mac · Apple Silicon** [`skyphone_0.3.0_aarch64.dmg`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone_0.3.0_aarch64.dmg) · [`skyphone_0.3.0_aarch64.app.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone_0.3.0_aarch64.app.tar.gz)
-- **Mac · Intel** [`skyphone_0.3.0_x64.dmg`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone_0.3.0_x64.dmg) · [`skyphone_0.3.0_x64.app.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone_0.3.0_x64.app.tar.gz)
-- **Windows · x64** [`skyphone_0.3.0_x64-setup.exe`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone_0.3.0_x64-setup.exe) · [`skyphone_0.3.0_x64_en-US.msi`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone_0.3.0_x64_en-US.msi)
-- **CLI · Mac** [`skyphone-v0.3.0-aarch64-apple-darwin.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone-v0.3.0-aarch64-apple-darwin.tar.gz) · [`skyphone-v0.3.0-x86_64-apple-darwin.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone-v0.3.0-x86_64-apple-darwin.tar.gz)
-- **CLI · Windows** [`skyphone-v0.3.0-x86_64-pc-windows-msvc.zip`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone-v0.3.0-x86_64-pc-windows-msvc.zip)
-- **CLI · Linux** [`skyphone-v0.3.0-x86_64-unknown-linux-gnu.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/skyphone-v0.3.0-x86_64-unknown-linux-gnu.tar.gz)
+- **Mac · Apple Silicon** [`skyphone_0.3.1_aarch64.dmg`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone_0.3.1_aarch64.dmg) · [`skyphone_0.3.1_aarch64.app.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone_0.3.1_aarch64.app.tar.gz)
+- **Mac · Intel** [`skyphone_0.3.1_x64.dmg`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone_0.3.1_x64.dmg) · [`skyphone_0.3.1_x64.app.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone_0.3.1_x64.app.tar.gz)
+- **Windows · x64** [`skyphone_0.3.1_x64-setup.exe`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone_0.3.1_x64-setup.exe) · [`skyphone_0.3.1_x64_en-US.msi`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone_0.3.1_x64_en-US.msi)
+- **CLI · Mac** [`skyphone-v0.3.1-aarch64-apple-darwin.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone-v0.3.1-aarch64-apple-darwin.tar.gz) · [`skyphone-v0.3.1-x86_64-apple-darwin.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone-v0.3.1-x86_64-apple-darwin.tar.gz)
+- **CLI · Windows** [`skyphone-v0.3.1-x86_64-pc-windows-msvc.zip`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone-v0.3.1-x86_64-pc-windows-msvc.zip)
+- **CLI · Linux** [`skyphone-v0.3.1-x86_64-unknown-linux-gnu.tar.gz`](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/skyphone-v0.3.1-x86_64-unknown-linux-gnu.tar.gz)
 
-[GitHub Releases](https://github.com/qybaihe/skyphone/releases/tag/v0.3.0) · [SHA256SUMS.txt](https://github.com/qybaihe/skyphone/releases/download/v0.3.0/SHA256SUMS.txt) · [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools)
+[GitHub Releases](https://github.com/qybaihe/skyphone/releases/tag/v0.3.1) · [SHA256SUMS.txt](https://github.com/qybaihe/skyphone/releases/download/v0.3.1/SHA256SUMS.txt) · [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools)
 
 <details>
 <summary>🖥️ 데스크톱 앱 (macOS / Windows) · Node.js 22+</summary>

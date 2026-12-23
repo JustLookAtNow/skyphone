@@ -54,7 +54,7 @@ sealed interface RtcEvent {
     data object ChannelOpen : RtcEvent
     data class SessionCreated(val raw: JSONObject, val atMs: Long) : RtcEvent
     data class InputAccepted(val raw: JSONObject) : RtcEvent
-    data class DisplayUpdate(val raw: JSONObject) : RtcEvent
+    data class MarkPreview(val update: JSONObject) : RtcEvent
     data class CommandBatch(
         val batchSeq: Long?,
         val updates: List<RemoteCommandUpdate>,
@@ -288,7 +288,7 @@ class SkydiveRtcClient(
         creds: Credentials,
         proxyUrl: String?,
         model: String = SkydiveApi.DEFAULT_MODEL,
-        showReplies: Boolean = false,
+        marks: Boolean = false,
     ) {
         disconnectPeerOnly()
         connectStartMs = SystemClock.elapsedRealtime()
@@ -423,7 +423,7 @@ class SkydiveRtcClient(
 
         val hs = withContext(Dispatchers.IO) {
             val client = SkydiveApi.buildClient(proxyUrl)
-            SkydiveApi.createSession(client, creds, localSdp, model = model, showReplies = showReplies)
+            SkydiveApi.createSession(client, creds, localSdp, model = model, marks = marks)
         }
         sessionId = hs.sessionId
         OverlayLog.i(
@@ -465,7 +465,6 @@ class SkydiveRtcClient(
                 onEvent(RtcEvent.SessionCreated(json, now))
             }
             "input.accepted" -> onEvent(RtcEvent.InputAccepted(json))
-            "computer.label.updated", "annotations.clear" -> onEvent(RtcEvent.DisplayUpdate(json))
             "computer.commands" -> {
                 val batchSeq = if (json.has("batch_seq")) json.optLong("batch_seq") else null
                 val arr = json.optJSONArray("updates") ?: JSONArray()
@@ -474,10 +473,12 @@ class SkydiveRtcClient(
                     val item = arr.optJSONObject(i) ?: continue
                     val op = item.optString("op", "")
                     if (op == "begin" || op == "delta" || op == "cancelled" || op == "cancel") {
+                        onEvent(RtcEvent.MarkPreview(item))
                         continue
                     }
                     if (op.isNotEmpty() && op != "ready") continue
                     val cmd = item.optJSONObject("command") ?: continue
+                    if (item.has("drawing_id") && !cmd.has("drawing_id")) cmd.put("drawing_id", item.opt("drawing_id"))
                     val commandId = item.optString("command_id", "")
                     val ntp = if (item.has("input_video_capture_ntp_ms")) {
                         item.optLong("input_video_capture_ntp_ms")

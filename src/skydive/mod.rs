@@ -1,5 +1,6 @@
 pub mod events;
 pub mod handshake;
+mod marks;
 
 use std::io::IsTerminal;
 use std::path::PathBuf;
@@ -38,7 +39,7 @@ use self::events::{
     summarize_command, unix_millis_f64, CommandResult, ComputerCommand, ServerEvent,
 };
 use self::handshake::{
-    create_session_with_config, SessionConfig, TargetDevice, DEFAULT_MODEL, ULTRAFAST_MODEL,
+    create_session_for_screen, SessionConfig, TargetDevice, DEFAULT_MODEL, ULTRAFAST_MODEL,
 };
 
 const NO_FRAME_GRACE: Duration = Duration::from_secs(6);
@@ -1702,6 +1703,23 @@ async fn run_session_supervisor(
     let mut input_watchdog = crate::adapt::InputWatchdog::default();
     let mut pending_paste: Option<(Instant, u64)> = None;
     let mut shutdown = ShutdownWatch::new(&mut stop_rx).await?;
+    let mut board = match shutdown
+        .run(marks::Board::start(&opts.adb, &opts.serial))
+        .await
+    {
+        Ok(board) => board?,
+        Err(signal) => {
+            let snap = geometry.load();
+            return Ok(SessionSummary {
+                session_id: None,
+                video_width: snap.video_w,
+                video_height: snap.video_h,
+                frames_received: shared_video.feed.lock().await.frame_count,
+                actions_executed: 0,
+                stop_reason: signal.stop_reason().to_owned(),
+            });
+        }
+    };
     let http_client = crate::http::build_http_client()?;
     let started_at = tokio::time::Instant::now();
     let actions_executed = AtomicU64::new(0);
@@ -1860,7 +1878,7 @@ async fn run_session_supervisor(
             None
         };
         let hs = match shutdown
-            .run(create_session_with_config(
+            .run(create_session_for_screen(
                 session_client.as_ref().unwrap_or(&http_client),
                 &opts.sd_url,
                 creds,
@@ -1871,6 +1889,7 @@ async fn run_session_supervisor(
                     model: Some(session_model.clone()),
                     target: TargetDevice::Android,
                 },
+                board.is_some(),
             ))
             .await
         {
@@ -2358,7 +2377,11 @@ async fn run_session_supervisor(
                         reconnect_session = true;
                         break 'bridge;
                     };
-                    let event = ServerEvent::parse(&raw)?;
+                    let wire: serde_json::Value = serde_json::from_str(&raw)?;
+                    if let Some(board) = &mut board {
+                        board.preview(&wire, geometry.load()).await;
+                    }
+                    let event = ServerEvent::from_value(wire);
                     match event {
                         ServerEvent::SessionCreated(v) => {
                             session_established = true;
@@ -2421,6 +2444,12 @@ async fn run_session_supervisor(
                                     continue;
                                 }
                                 let outcome = match &u.command {
+                                    ComputerCommand::Drawing { payload } => {
+                                        match &mut board {
+                                            Some(board) => board.draw(payload, &u.command_id, geometry.load()).await,
+                                            None => Err("unsupported_drawing".to_string()),
+                                        }
+                                    }
                                     ComputerCommand::LaunchApp { app } => {
                                         crate::apps::launch_app(&opts.adb, &opts.serial, app)
                                             .await
@@ -2595,6 +2624,11 @@ async fn run_session_supervisor(
                 }
                 _ = watchdog_tick.tick() => {
                     tick_count += 1;
+                    if tick_count % 6 == 0 {
+                        if let Some(board) = &mut board {
+                            board.ping().await;
+                        }
+                    }
                     let now = Instant::now();
                     let (seq, no_frames_expired, total_frames) = {
                         let f = shared_video.feed.lock().await;
@@ -2953,6 +2987,7 @@ fn command_type_name(cmd: &ComputerCommand) -> &str {
         ComputerCommand::LaunchApp { .. } => "computer.launch_app",
         ComputerCommand::TapText { .. } => "computer.tap_text",
         ComputerCommand::Invalid { command_type, .. } => command_type.as_str(),
+        ComputerCommand::Drawing { .. } => "computer.drawing",
         ComputerCommand::Unknown => "computer.other",
     }
 }

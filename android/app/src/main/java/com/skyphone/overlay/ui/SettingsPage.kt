@@ -3,6 +3,7 @@ package com.skyphone.overlay.ui
 import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.edit
 import android.os.Build
 import android.provider.Settings
 import android.text.InputType
@@ -13,15 +14,16 @@ import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.SeekBar
-import androidx.core.content.edit
 import com.skyphone.overlay.MainActivity
 import com.skyphone.overlay.OverlayLog
 import com.skyphone.overlay.Page
 import com.skyphone.overlay.input.SkyAccessibilityService
 import com.skyphone.overlay.lsposed.LsposedIntegration
+import com.skyphone.overlay.marks.MarkWindow
 import com.skyphone.overlay.net.AuthManager
 import com.skyphone.overlay.net.SkydiveApi
 import com.skyphone.overlay.service.OverlayService
+import java.text.NumberFormat
 
 private fun LinearLayout.section(title: String) {
     put(context.label(title, 15, context.muted).apply { gravity = Gravity.START }, 26)
@@ -44,26 +46,27 @@ private fun LinearLayout.row(title: String, value: String = "", open: () -> Unit
 }
 
 private fun MainActivity.replyTransparency() = stack().apply {
-    val initial = prefs.getInt(SessionOverlay.REPLY_TRANSPARENCY, 0)
-    val value = label("$initial%", 15, muted)
+    val initial = prefs.getInt(MarkWindow.REPLY_TRANSPARENCY, 0)
+    val percentFormat = NumberFormat.getPercentInstance()
+    val value = label(percentFormat.format(initial / 100.0), 15, muted)
     put(stack(false).apply {
-        put(label("回复区透明度", 17).apply { gravity = Gravity.START }, w = 0, weight = 1f)
+        put(label("文字回复透明度", 17).apply { gravity = Gravity.START }, w = 0, weight = 1f)
         put(value, w = WRAP_CONTENT)
     }, 16)
     put(SeekBar(context).apply {
-        contentDescription = "悬浮窗回复区透明度"
+        contentDescription = "文字回复透明度"
         stateDescription = value.text
         val step = 5
-        max = SessionOverlay.MAX_TRANSPARENCY / step
+        max = MarkWindow.MAX_TRANSPARENCY / step
         progress = initial / step
         setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
                 if (!fromUser) return
                 val percent = progress * step
-                value.text = "$percent%"
+                value.text = percentFormat.format(percent / 100.0)
                 bar.stateDescription = value.text
-                prefs.edit { putInt(SessionOverlay.REPLY_TRANSPARENCY, percent) }
-                OverlayService.instance?.setReplyTransparency(percent)
+                prefs.edit { putInt(MarkWindow.REPLY_TRANSPARENCY, percent) }
+                MarkWindow.current?.redraw()
             }
             override fun onStartTrackingTouch(bar: SeekBar) = Unit
             override fun onStopTrackingTouch(bar: SeekBar) = Unit
@@ -97,6 +100,7 @@ private fun LinearLayout.field(title: String, placeholder: String, initial: Stri
 fun MainActivity.settingsPage(page: Page) = stack().apply {
     gravity = Gravity.TOP
     val title = when (page) {
+        Page.MARKS -> "屏幕标注"
         Page.ACCOUNT -> "账号"
         Page.NETWORK -> "网络"
         Page.TOOLS -> "诊断与测试"
@@ -138,12 +142,13 @@ fun MainActivity.settingsPage(page: Page) = stack().apply {
                     show(page)
                 }
             }
-            put(replyTransparency())
+            row("屏幕标注", if (!Settings.canDrawOverlays(context)) "待授权"
+                else if (prefs.getBoolean(SessionOverlay.ENABLED, true) || prefs.getBoolean("marks_text", true) ||
+                    prefs.getBoolean("marks_shapes", true)) "已开启" else "已关闭") {
+                show(Page.MARKS)
+            }
             row("重看新手引导") { startGuide() }
             section("系统权限")
-            row("会话悬浮窗", if (Settings.canDrawOverlays(context)) "已允许" else "未允许") {
-                openOverlaySettings()
-            }
             row("麦克风", if (hasMic()) "已允许" else "未允许") {
                 open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
             }
@@ -255,6 +260,47 @@ fun MainActivity.settingsPage(page: Page) = stack().apply {
                 }
             }, 30)
             put(button("清除代理") { save("") }, 12)
+        }
+        Page.MARKS -> {
+            section("显示权限")
+            row("悬浮窗", if (Settings.canDrawOverlays(context)) "已允许" else "去开启") {
+                openOverlaySettings()
+            }
+            section("显示内容")
+            fun toggle(title: String, key: String) {
+                val control = android.widget.Switch(context).apply {
+                    text = title
+                    textSize = 17f
+                    setTextColor(ink)
+                    isChecked = prefs.getBoolean(key, true)
+                    minimumHeight = dp(60)
+                    setOnCheckedChangeListener { _, checked ->
+                        prefs.edit { putBoolean(key, checked) }
+                        if (key != SessionOverlay.ENABLED) MarkWindow.current?.clear()
+                        OverlayService.instance?.refreshOverlay()
+                    }
+                }
+                put(control)
+                put(View(context).apply { setBackgroundColor(edge) }, h = 1)
+            }
+            toggle("会话控制条", SessionOverlay.ENABLED)
+            toggle("文字回复", "marks_text")
+            toggle("圈选与高亮", "marks_shapes")
+            section("显示样式")
+            fun choice(title: String, key: String, values: IntArray, labels: Array<String>, default: Int) {
+                val index = values.indexOf(prefs.getInt(key, default)).coerceAtLeast(0)
+                row(title, labels[index]) {
+                    AlertDialog.Builder(this@settingsPage).setTitle(title)
+                        .setSingleChoiceItems(labels, index) { dialog, which ->
+                            prefs.edit { putInt(key, values[which]) }
+                            dialog.dismiss()
+                            show(Page.MARKS)
+                        }.show()
+                }
+            }
+            choice("文字大小", "marks_size", intArrayOf(14, 16, 19), arrayOf("小", "标准", "大"), 16)
+            put(replyTransparency())
+            choice("停留时间", "marks_seconds", intArrayOf(0, 5, 15, 30), arrayOf("自动", "5 秒", "15 秒", "30 秒"), 0)
         }
         Page.TOOLS -> {
             section("屏幕共享")

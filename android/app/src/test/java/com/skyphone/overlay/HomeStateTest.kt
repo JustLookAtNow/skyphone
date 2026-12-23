@@ -9,14 +9,6 @@ import java.util.Locale
 
 class HomeStateTest {
     @Test
-    fun replyTransparencyStartsOpaqueAndKeepsTextVisibleAtTheLimit() {
-        assertEquals(1f, SessionOverlay.replyAlpha(0), 0f)
-        assertEquals(0.6f, SessionOverlay.replyAlpha(40), 0f)
-        assertEquals(0.3f, SessionOverlay.replyAlpha(70), 0f)
-        assertEquals(0.3f, SessionOverlay.replyAlpha(100), 0f)
-    }
-
-    @Test
     fun accountStateAllowsRefreshableSessionAndFlagsRejectedOrUnrefreshable() {
         val now = 10_000L
         val fresh = Credentials("at", "rt", "acct", now + 600, "plus", null)

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from android_login import fingerprint, source_registration
 from prepare import inventory, version
 from publish import publish
 
@@ -22,14 +23,16 @@ class ReleaseTest(unittest.TestCase):
         root = Path.cwd()
         for name in ("app/package.json", "app/src-tauri/tauri.conf.json", "Cargo.toml",
                      "app/src-tauri/Cargo.toml", "scripts/release/notes.md",
-                     "scripts/release/android-cert.sha256"):
+                     "scripts/release/android-cert.sha256",
+                     "android/app/src/main/java/com/skyphone/overlay/net/ChatGptOAuth.kt",
+                     "android/app/src/main/java/com/skyphone/overlay/net/SignIn.kt"):
             dest = Path(tmp.name) / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(name, dest)
         os.chdir(tmp.name)
         self.addCleanup(os.chdir, root)
         self.pin = Path(tmp.name) / "android-login.sha256"
-        self.pin.write_text("approved-pin\n")
+        self.pin.write_text(fingerprint(source_registration()) + "\n")
         pin_patch = patch("publish.PIN", self.pin)
         pin_patch.start()
         self.addCleanup(pin_patch.stop)
@@ -41,7 +44,7 @@ class ReleaseTest(unittest.TestCase):
         self.public = False
         self.matches = b"123\n"
         self.annotated = False
-        self.env = dict(DOMAIN_VERIFIED="true", USER_AUTHORIZED="true", SESSION_VERIFIED="true",
+        self.env = dict(ANDROID_BROWSER_LOGIN="true",
                         GITHUB_REPOSITORY="owner/project", GITHUB_REF_NAME=self.tag,
                         GITHUB_SHA=self.sha, DRAFT_ID="123", APK_SHA256=self.assets[0]["digest"][7:])
 
@@ -77,7 +80,7 @@ class ReleaseTest(unittest.TestCase):
             return json.dumps(dict(assets=self.assets, draft=not self.public, tag_name=self.tag, prerelease=False))
 
     def simulate(self):
-        with patch.dict(os.environ, self.env), patch("publish.api", self.api), \
+        with patch.dict(os.environ, self.env, clear=True), patch("publish.api", self.api), \
                 patch("publish.subprocess.run") as verify:
             publish()
             verify.assert_called_once()
@@ -130,29 +133,32 @@ class ReleaseTest(unittest.TestCase):
         self.must_stop()
         self.assertEqual(len(self.assets), 12)
 
-    def test_independent_acceptance(self):
-        for gate in ("DOMAIN_VERIFIED", "USER_AUTHORIZED", "SESSION_VERIFIED"):
-            with self.subTest(gate=gate):
-                self.env[gate] = "false"
+    def test_browser_login_confirmation_required(self):
+        for value in (None, "false"):
+            with self.subTest(value=value):
+                if value is None:
+                    self.env.pop("ANDROID_BROWSER_LOGIN", None)
+                else:
+                    self.env["ANDROID_BROWSER_LOGIN"] = value
                 self.must_stop()
-                self.env[gate] = "true"
                 self.assertEqual(len(self.assets), 1)
 
-    def test_login_disabled_acceptance(self):
-        self.pin.write_text("UNAPPROVED\n")
-        for gate in ("DOMAIN_VERIFIED", "USER_AUTHORIZED", "SESSION_VERIFIED"):
-            self.env[gate] = "false"
-        self.must_stop()
-        self.env["ANDROID_LOGIN_DISABLED"] = "true"
+    def test_unverified_device_gates_forbidden(self):
         for gate in ("DOMAIN_VERIFIED", "USER_AUTHORIZED", "SESSION_VERIFIED"):
             with self.subTest(gate=gate):
                 self.env[gate] = "true"
                 self.must_stop()
                 self.env[gate] = "false"
-        self.simulate()
-        self.assertTrue(self.public)
+                self.assertEqual(len(self.assets), 1)
 
-    def test_approved_login_forbids_disabled_flag(self):
+    def test_unapproved_or_mismatched_pin_stops(self):
+        for bad_pin in ("UNAPPROVED\n", "0" * 64 + "\n"):
+            with self.subTest(pin=bad_pin.strip()):
+                self.pin.write_text(bad_pin)
+                self.must_stop()
+                self.assertEqual(len(self.assets), 1)
+
+    def test_enabled_login_forbids_disabled_flag(self):
         self.env["ANDROID_LOGIN_DISABLED"] = "true"
         self.must_stop()
 

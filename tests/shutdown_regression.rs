@@ -66,6 +66,16 @@ elif args and args[0] == "shell" and "wc -c" in args[1]:
     print("734514")
 elif args and args[0] == "push":
     log(f"{serial} push")
+elif args and args[0] == "shell" and "query-services" in args[1] and os.path.exists(os.path.join(state_dir, "test_marks")):
+    print("com.skyphone.overlay/.marks.DesktopMarksService")
+elif args and args[0] == "shell" and "start-foreground-service" in args[1] and "DesktopMarksService" in args[1]:
+    log("marks service starting")
+    time.sleep(30)
+elif args[:2] == ["forward", "tcp:0"] and args[2].startswith("localabstract:marks_"):
+    log("marks forward")
+    print("64442")
+elif args[:3] == ["forward", "--remove", "tcp:64442"]:
+    log(f"{serial} remove marks")
 elif args and args[0] == "forward" and args[1].startswith("tcp:"):
     with open(os.path.join(state_dir, "listener_port")) as f:
         port = f.read().strip()
@@ -549,5 +559,49 @@ async fn foreground_sigterm_during_stalled_handshake_exits_promptly() {
         "foreground run ignored SIGTERM during stalled HTTPS handshake:\n{log}"
     );
     assert!(log.contains("received SIGTERM; shutting down"), "{log}");
+    h.assert_only_busy_forward_remains();
+}
+
+#[tokio::test]
+async fn ctrl_c_during_marks_start_removes_own_forward_and_scrcpy() {
+    let Some(h) = Harness::new() else { return };
+    std::fs::write(h.state_dir.join("test_marks"), "").unwrap();
+    let log_path = h.state_dir.join("marks.log");
+    let (mut child, pid) = h.spawn_logged(
+        &[
+            "run",
+            "-s",
+            "emu-target",
+            "--text",
+            "hold",
+            "--max-duration",
+            "60",
+        ],
+        "/slow",
+        &log_path,
+    );
+    let mut guard = PidGuard::new(pid);
+    let events = || std::fs::read_to_string(h.state_dir.join("events.log")).unwrap_or_default();
+    assert!(
+        wait_until(
+            || events().contains("marks service starting"),
+            Duration::from_secs(12)
+        )
+        .await,
+        "{}",
+        events()
+    );
+    send_signal(pid, libc::SIGINT);
+    assert!(
+        wait_until(
+            || child.try_wait().unwrap().is_some_and(|s| s.success()),
+            Duration::from_secs(4)
+        )
+        .await,
+        "{}",
+        events()
+    );
+    guard.disarm();
+    assert_eq!(events().matches("emu-target remove marks").count(), 1);
     h.assert_only_busy_forward_remains();
 }

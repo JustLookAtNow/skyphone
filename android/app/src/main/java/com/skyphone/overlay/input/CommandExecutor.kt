@@ -6,6 +6,7 @@ import android.os.SystemClock
 import com.skyphone.overlay.OverlayLog
 import com.skyphone.overlay.capture.Geometry
 import com.skyphone.overlay.capture.ScreenGeometry
+import com.skyphone.overlay.marks.MarkProtocol
 import com.skyphone.overlay.webrtc.RemoteCommandUpdate
 import com.skyphone.overlay.webrtc.SkydiveRtcClient
 import kotlinx.coroutines.CancellationException
@@ -33,6 +34,8 @@ class CommandExecutor internal constructor(
     private val wallClock: () -> Long = { System.currentTimeMillis() },
     private val sleeper: suspend (Long) -> Unit = { delay(it) },
     private val canDispatchPhysical: () -> Boolean = { true },
+    // A null result means the annotation window is unavailable (for example, permission was revoked).
+    private val renderMark: (String, JSONObject) -> Boolean? = { _, _ -> null },
 ) {
     constructor(
         context: Context,
@@ -41,6 +44,7 @@ class CommandExecutor internal constructor(
         onAfterAction: () -> Unit = {},
         onStopCommand: () -> Unit = {},
         canDispatchPhysical: () -> Boolean = { true },
+        renderMark: (String, JSONObject) -> Boolean? = { _, _ -> null },
     ) : this(
         geometryProvider = { Geometry.current(context) },
         overlayBoundsProvider = {
@@ -51,6 +55,7 @@ class CommandExecutor internal constructor(
         onAfterAction = onAfterAction,
         onStopCommand = onStopCommand,
         canDispatchPhysical = canDispatchPhysical,
+        renderMark = renderMark,
     )
 
     private var cursorVx = 240.0
@@ -100,7 +105,13 @@ class CommandExecutor internal constructor(
                 Outcome(false, "session_hung_up", "after_hangup")
             } else {
                 try {
-                    executeOne(u.command)
+                    val type = u.command.optString("type")
+                    val rendered = if (MarkProtocol.supports(type)) renderMark(u.commandId, u.command) else null
+                    when {
+                        rendered != null -> Outcome(rendered)
+                        MarkProtocol.isDrawing(u.command) -> Outcome(false, "unsupported_drawing")
+                        else -> executeOne(u.command)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: RootInputException) {

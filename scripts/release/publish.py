@@ -6,23 +6,20 @@ from pathlib import Path
 import re
 import subprocess
 
-from android_login import PIN, UNAPPROVED
+from android_login import PIN, fingerprint, source_registration
 from prepare import prepare, version
 
 
 def check_acceptance():
-    if PIN.read_text().strip() == UNAPPROVED:
-        if os.environ.get("ANDROID_LOGIN_DISABLED") != "true":
-            raise ValueError("Unapproved Android login requires explicit ANDROID_LOGIN_DISABLED=true")
-        for gate in ("DOMAIN_VERIFIED", "USER_AUTHORIZED", "SESSION_VERIFIED"):
-            if os.environ.get(gate, "false") != "false":
-                raise ValueError(f"Cannot claim {gate} while Android login is disabled")
-        return
+    if os.environ.get("ANDROID_BROWSER_LOGIN") != "true":
+        raise ValueError("Android browser login publication requires explicit ANDROID_BROWSER_LOGIN=true")
     if os.environ.get("ANDROID_LOGIN_DISABLED", "false") != "false":
-        raise ValueError("Approved Android login forbids ANDROID_LOGIN_DISABLED")
+        raise ValueError("Enabled Android browser login forbids ANDROID_LOGIN_DISABLED")
+    if PIN.read_text(encoding="utf-8").strip() != fingerprint(source_registration()):
+        raise ValueError("Android browser OAuth registration does not match the reviewed pin")
     for gate in ("DOMAIN_VERIFIED", "USER_AUTHORIZED", "SESSION_VERIFIED"):
-        if os.environ.get(gate) != "true":
-            raise ValueError(f"Missing acceptance for this APK: {gate}")
+        if os.environ.get(gate, "false") != "false":
+            raise ValueError(f"Cannot claim unverified device acceptance gate {gate}")
 
 
 def api(path, *args):
